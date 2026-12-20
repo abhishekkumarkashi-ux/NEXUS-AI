@@ -124,7 +124,14 @@ async def run_memory_agent(
     conflicts_count = 0
 
     if note_id:
-        ext = await memory_service.extract_memories_from_note(db, user, str(note_id))
+        note = (
+            await db.execute(
+                select(Note).where(Note.id == str(note_id), Note.vault_id == vault_id)
+            )
+        ).scalar_one_or_none()
+        if note is None:
+            raise ValueError(f"Note not found in target vault: {note_id}")
+        ext = await memory_service.extract_memories_from_note(db, user, note.id)
         extracted_count = ext.memories_created
         conflicts_count = ext.conflicts_flagged
     else:

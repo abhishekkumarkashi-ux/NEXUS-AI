@@ -18,8 +18,13 @@ export function MemoryPage({ vaultId }: { vaultId: string }) {
   };
 
   useEffect(() => {
+    setSelected(null);
     void load();
-  }, [vaultId, category]);
+  }, [vaultId]);
+
+  useEffect(() => {
+    void load();
+  }, [category]);
 
   const inspect = async (id: string) => {
     setSelected(await api.getMemory(id));

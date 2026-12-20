@@ -15,15 +15,21 @@ export function SettingsPage({
   const [status, setStatus] = useState<SystemStatus | null>(null);
   const [apiUrl, setApiUrl] = useState(getStoredApiUrl());
   const [saved, setSaved] = useState(false);
+  const [urlError, setUrlError] = useState("");
 
   useEffect(() => {
     void api.systemStatus().then(setStatus).catch(() => setStatus(null));
   }, []);
 
   const saveUrl = () => {
-    setStoredApiUrl(apiUrl);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+    try {
+      setUrlError("");
+      setStoredApiUrl(apiUrl);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch (err) {
+      setUrlError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   return (
@@ -47,6 +53,7 @@ export function SettingsPage({
           <button className="nexus-btn" onClick={saveUrl}>Save</button>
         </div>
         {saved && <div className="text-xs text-emerald-400">Saved API URL.</div>}
+        {urlError && <div className="text-xs text-rose-400">{urlError}</div>}
       </div>
 
       {status && (

@@ -15,10 +15,13 @@ export function AssistantPage({ vaultId }: { vaultId: string }) {
   const loadConversations = async () => {
     const list = await api.listConversations(vaultId);
     setConversations(list);
-    if (!activeId && list.length > 0) setActiveId(list[0].id);
+    setActiveId(list.length > 0 ? list[0].id : "");
+    if (list.length === 0) setMessages([]);
   };
 
   useEffect(() => {
+    setActiveId("");
+    setMessages([]);
     void loadConversations();
   }, [vaultId]);
 

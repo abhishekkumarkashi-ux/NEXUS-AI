@@ -14,6 +14,8 @@ export function GraphPage({ vaultId }: { vaultId: string }) {
   };
 
   useEffect(() => {
+    setSelectedNode(null);
+    setSelectedEdge(null);
     void load();
   }, [vaultId]);
 

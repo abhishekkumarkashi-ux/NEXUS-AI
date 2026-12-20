@@ -4,6 +4,22 @@ This file records every feature, fix, audit resolution, file addition, and verif
 
 ---
 
+## Phase 8 & Phase 9 Audit Fixes
+- **Status**: COMPLETED
+- **Verification**:
+  - Dashboard: `tsc --noEmit` (0 errors), `vite build` (`193.00 kB` / gzip `57.47 kB`).
+  - Obsidian Plugin: `tsc --noEmit` (0 errors), `vitest` (`8 passed`), `esbuild` production build succeeded.
+  - Backend: `39 passed in 28.89s` (`pytest`), `All checks passed!` (`ruff`).
+- **Fixed**:
+  - `backend/app/agents/registry.py`: Enforced target-vault scoping on `input_json["note_id"]` in `run_memory_agent()`.
+  - `backend/app/services/agent_service.py`: Wrapped `_execute_approved_action()` in a `db.begin_nested()` savepoint and only mark `approval_status="approved"` after execution succeeds.
+  - `dashboard/src/api.ts` & `dashboard/src/pages/SettingsPage.tsx`: Validated custom backend URL starts with `http://` or `https://` and surfaced inline validation errors.
+  - `dashboard/src/pages/AssistantPage.tsx`, `MemoryPage.tsx`, `GraphPage.tsx`: Reset stale selected conversation/memory/node/edge state when switching active vaults.
+  - `obsidian-plugin/src/apiClient.ts`: Cached active conversation ID per vault across `askVault()` calls so Obsidian sidebar chat retains multi-turn follow-up context.
+  - `backend/tests/test_phase8_agents.py` & `obsidian-plugin/tests/plugin.test.ts`: Added regression tests for cross-vault `note_id`, double-cancel `409`, `verify_relationship` approval execution, and per-vault conversation reuse.
+
+---
+
 ## Phase 9 — Web Dashboard & Obsidian Experience
 - **Status**: COMPLETED
 - **Verification**:

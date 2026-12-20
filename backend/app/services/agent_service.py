@@ -297,10 +297,11 @@ async def decide_approval(
     if action.approval_status != "pending":
         raise ConflictError(f"Action approval is already '{action.approval_status}'")
 
-    action.approval_status = payload.decision
     if payload.decision == "approved":
-        await _execute_approved_action(db, user, run, action)
+        async with db.begin_nested():
+            await _execute_approved_action(db, user, run, action)
         action.executed_at = utc_now()
+    action.approval_status = payload.decision
 
     await db.flush()
 

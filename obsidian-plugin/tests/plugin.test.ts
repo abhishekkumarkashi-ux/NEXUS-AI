@@ -110,4 +110,33 @@ describe("NexusApiClient", () => {
     expect(captured.auth).toBe("Bearer jwt-token-xyz");
     expect(res.processed).toBe(1);
   });
+
+  it("reuses active conversation ID per vault across follow-up askVault calls", async () => {
+    const paths: string[] = [];
+    const api = new NexusApiClient(
+      () => ({
+        ...DEFAULT_SETTINGS,
+        backendUrl: "http://127.0.0.1:8000",
+        vaultId: "vault-abc",
+        authToken: "tok",
+      }),
+      async (req) => {
+        paths.push(req.url);
+        if (req.url.endsWith("/chat/conversations")) {
+          return { status: 201, text: JSON.stringify({ id: "conv-1" }) };
+        }
+        return {
+          status: 200,
+          text: JSON.stringify({ answer: "ok", sufficient_evidence: true, citations: [] }),
+        };
+      }
+    );
+
+    await api.askVault("First question");
+    await api.askVault("Follow up");
+    const createCalls = paths.filter((p) => p.endsWith("/chat/conversations"));
+    const askCalls = paths.filter((p) => p.endsWith("/chat/conversations/conv-1/ask"));
+    expect(createCalls).toHaveLength(1);
+    expect(askCalls).toHaveLength(2);
+  });
 });

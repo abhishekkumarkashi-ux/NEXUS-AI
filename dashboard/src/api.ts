@@ -39,7 +39,11 @@ export function getStoredApiUrl(): string {
 }
 
 export function setStoredApiUrl(url: string): void {
-  localStorage.setItem(BASE_URL_KEY, url.replace(/\/+$/, ""));
+  const trimmed = url.trim().replace(/\/+$/, "");
+  if (trimmed && !/^https?:\/\//i.test(trimmed)) {
+    throw new Error("Backend URL must start with http:// or https://");
+  }
+  localStorage.setItem(BASE_URL_KEY, trimmed);
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {

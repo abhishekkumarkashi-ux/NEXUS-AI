@@ -222,3 +222,76 @@ async def test_phase8_all_6_agents_approvals_failures_cancel_and_isolation(
             headers={"Authorization": f"Bearer {tok2}"},
         )
     ).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_phase8_audit_cross_vault_note_and_verify_relationship_approval(
+    client: AsyncClient,
+) -> None:
+    await client.post(
+        "/api/v1/auth/register",
+        json={"email": "ag_aud@example.com", "username": "ag_aud", "password": "StrongPassword123!"},
+    )
+    tok = (
+        await client.post(
+            "/api/v1/auth/login",
+            json={"email": "ag_aud@example.com", "password": "StrongPassword123!"},
+        )
+    ).json()["access_token"]
+    headers = {"Authorization": f"Bearer {tok}"}
+    v1 = (await client.post("/api/v1/vaults", json={"name": "V1"}, headers=headers)).json()["id"]
+    v2 = (await client.post("/api/v1/vaults", json={"name": "V2"}, headers=headers)).json()["id"]
+
+    # Create note in v2, try running Memory Agent on v1 with v2 note_id -> failed cleanly
+    n2 = (
+        await client.post(
+            "/api/v1/notes",
+            json={"vault_id": v2, "relative_path": "a.md", "title": "A", "content": "Cross vault note"},
+            headers=headers,
+        )
+    ).json()["id"]
+    bad_run = (
+        await client.post(
+            "/api/v1/agents/run",
+            json={"vault_id": v1, "agent_name": "memory", "input_json": {"note_id": n2}, "max_retries": 0},
+            headers=headers,
+        )
+    ).json()
+    assert bad_run["status"] == "failed"
+    assert "target vault" in (bad_run["error_message"] or "").lower()
+
+    # Double-cancel on already failed run returns 409
+    assert (
+        await client.post(f"/api/v1/agents/runs/{bad_run['id']}/cancel", headers=headers)
+    ).status_code == 409
+
+    # Knowledge Graph Agent proposes verify_relationship; approving marks edge verified
+    await client.post(
+        "/api/v1/notes",
+        json={
+            "vault_id": v1,
+            "relative_path": "g.md",
+            "title": "Graph Test",
+            "content": "FastAPI uses SQLite and relates to Pydantic.",
+            "tags_json": ["backend"],
+        },
+        headers=headers,
+    )
+    kg = (
+        await client.post(
+            "/api/v1/agents/run",
+            json={"vault_id": v1, "agent_name": "knowledge_graph"},
+            headers=headers,
+        )
+    ).json()
+    assert kg["status"] == "awaiting_approval"
+    act = kg["actions"][0]
+    decided = (
+        await client.post(
+            f"/api/v1/agents/approvals/{act['id']}",
+            json={"decision": "approved"},
+            headers=headers,
+        )
+    ).json()
+    assert decided["approval_status"] == "approved"
+    assert decided["executed_at"] is not None

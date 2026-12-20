@@ -30,6 +30,8 @@ export class NexusApiError extends Error {
 }
 
 export class NexusApiClient {
+  private activeConvByVault = new Map<string, string>();
+
   constructor(
     private getSettings: () => NexusPluginSettings,
     private transport: HttpTransport
@@ -142,11 +144,16 @@ export class NexusApiClient {
     if (!vaultId) {
       throw new NexusApiError("Vault ID is not configured in NEXUS AI settings", 400);
     }
-    const conv = await this.requestJson<{ id: string }>("POST", "/api/v1/chat/conversations", {
-      vault_id: vaultId,
-      title: question.slice(0, 60),
-    });
-    return this.requestJson("POST", `/api/v1/chat/conversations/${conv.id}/ask`, {
+    let convId = this.activeConvByVault.get(vaultId);
+    if (!convId) {
+      const conv = await this.requestJson<{ id: string }>("POST", "/api/v1/chat/conversations", {
+        vault_id: vaultId,
+        title: question.slice(0, 60),
+      });
+      convId = conv.id;
+      this.activeConvByVault.set(vaultId, convId);
+    }
+    return this.requestJson("POST", `/api/v1/chat/conversations/${convId}/ask`, {
       question,
       mode: "hybrid",
       top_k: 5,
