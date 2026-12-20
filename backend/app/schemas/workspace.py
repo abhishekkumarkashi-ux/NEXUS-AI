@@ -1,7 +1,14 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+NoteSourceType = Literal[
+    "markdown", "text", "pdf", "docx", "csv", "code", "paste", "youtube"
+]
+ProjectStatus = Literal["active", "paused", "completed", "archived"]
+TaskStatus = Literal["todo", "in_progress", "done", "blocked"]
+TaskPriority = Literal["low", "medium", "high", "critical"]
 
 
 class VaultCreate(BaseModel):
@@ -37,7 +44,7 @@ class NoteCreate(BaseModel):
     content: str = ""
     frontmatter_json: dict[str, Any] = Field(default_factory=dict)
     tags_json: list[str] = Field(default_factory=list)
-    source_type: str = "markdown"
+    source_type: NoteSourceType = "markdown"
 
 
 class NoteUpdate(BaseModel):
@@ -66,11 +73,23 @@ class NoteResponse(BaseModel):
     updated_at: datetime
 
 
+class NoteVersionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    note_id: str
+    version_number: int
+    content_hash: str
+    content_snapshot: str
+    change_summary: str | None
+    created_at: datetime
+
+
 class ProjectCreate(BaseModel):
     vault_id: str
     name: str = Field(min_length=1, max_length=200)
     description: str | None = None
-    status: str = "active"
+    status: ProjectStatus = "active"
     objectives_json: list[str] = Field(default_factory=list)
     blockers_json: list[str] = Field(default_factory=list)
     decisions_json: list[dict[str, Any]] = Field(default_factory=list)
@@ -79,7 +98,7 @@ class ProjectCreate(BaseModel):
 class ProjectUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = None
-    status: str | None = None
+    status: ProjectStatus | None = None
     objectives_json: list[str] | None = None
     blockers_json: list[str] | None = None
     decisions_json: list[dict[str, Any]] | None = None
@@ -105,8 +124,8 @@ class TaskCreate(BaseModel):
     project_id: str | None = None
     title: str = Field(min_length=1, max_length=300)
     description: str | None = None
-    status: str = "todo"
-    priority: str = "medium"
+    status: TaskStatus = "todo"
+    priority: TaskPriority = "medium"
     due_date: datetime | None = None
     source_note_id: str | None = None
 
@@ -115,9 +134,10 @@ class TaskUpdate(BaseModel):
     project_id: str | None = None
     title: str | None = Field(default=None, min_length=1, max_length=300)
     description: str | None = None
-    status: str | None = None
-    priority: str | None = None
+    status: TaskStatus | None = None
+    priority: TaskPriority | None = None
     due_date: datetime | None = None
+    source_note_id: str | None = None
 
 
 class TaskResponse(BaseModel):

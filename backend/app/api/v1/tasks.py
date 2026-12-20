@@ -29,13 +29,7 @@ async def create_task(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Task:
-    await workspace_service.get_user_vault_or_404(db, payload.vault_id, current_user)
-    if payload.project_id:
-        await workspace_service.get_user_project_or_404(db, payload.project_id, current_user)
-    task = Task(**payload.model_dump())
-    db.add(task)
-    await db.flush()
-    return task
+    return await workspace_service.create_task(db, current_user, payload.model_dump())
 
 
 @router.get("/{task_id}", response_model=TaskResponse)
@@ -55,10 +49,9 @@ async def update_task(
     db: AsyncSession = Depends(get_db),
 ) -> Task:
     task = await workspace_service.get_user_task_or_404(db, task_id, current_user)
-    for field, value in payload.model_dump(exclude_unset=True).items():
-        setattr(task, field, value)
-    await db.flush()
-    return task
+    return await workspace_service.update_task(
+        db, task, current_user, payload.model_dump(exclude_unset=True)
+    )
 
 
 @router.delete("/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -68,6 +61,5 @@ async def delete_task(
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     task = await workspace_service.get_user_task_or_404(db, task_id, current_user)
-    await db.delete(task)
-    await db.flush()
+    await workspace_service.delete_task(db, task, current_user)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

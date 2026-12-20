@@ -50,7 +50,9 @@ async def update_vault(
     db: AsyncSession = Depends(get_db),
 ) -> Vault:
     vault = await workspace_service.get_user_vault_or_404(db, vault_id, current_user)
-    return await workspace_service.update_vault(db, vault, payload.model_dump(exclude_unset=True))
+    return await workspace_service.update_vault(
+        db, vault, current_user, payload.model_dump(exclude_unset=True)
+    )
 
 
 @router.delete("/{vault_id}", status_code=status.HTTP_204_NO_CONTENT)

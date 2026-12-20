@@ -1,8 +1,10 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DEV_SECRET_DEFAULT = "dev-only-insecure-secret-change-in-production-nexus-ai"
 
 
 class Settings(BaseSettings):
@@ -25,7 +27,7 @@ class Settings(BaseSettings):
 
     # Security
     secret_key: str = Field(
-        default="dev-only-insecure-secret-change-in-production-nexus-ai",
+        default=_DEV_SECRET_DEFAULT,
         min_length=16,
     )
     algorithm: str = "HS256"
@@ -62,9 +64,9 @@ class Settings(BaseSettings):
     llm_timeout_seconds: int = 60
 
     # Embedding Provider
-    embedding_provider: Literal["sentence_transformers", "ollama", "openai_compatible", "local_hash"] = (
-        "local_hash"
-    )
+    embedding_provider: Literal[
+        "sentence_transformers", "ollama", "openai_compatible", "local_hash"
+    ] = "local_hash"
     embedding_model: str = "all-MiniLM-L6-v2"
     embedding_dimension: int = 384
 
@@ -73,6 +75,14 @@ class Settings(BaseSettings):
     chunk_overlap_tokens: int = 64
     memory_review_days: int = 90
     rate_limit_per_minute: int = 120
+
+    @model_validator(mode="after")
+    def validate_production_secret(self) -> "Settings":
+        if self.app_env == "production" and self.secret_key == _DEV_SECRET_DEFAULT:
+            raise ValueError(
+                "SECRET_KEY must be explicitly set to a strong secret when APP_ENV=production"
+            )
+        return self
 
 
 @lru_cache

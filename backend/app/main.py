@@ -1,8 +1,9 @@
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -52,14 +53,27 @@ def create_app() -> FastAPI:
         }
 
     @app.get("/health/ready", tags=["Health"])
-    async def health_ready(db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
-        await db.execute(text("SELECT 1"))
-        return {
-            "status": "ready",
-            "database": "connected",
-            "app": settings.app_name,
-            "privacy_mode": settings.privacy_mode,
-        }
+    async def health_ready(db: AsyncSession = Depends(get_db)) -> JSONResponse:
+        try:
+            await db.execute(text("SELECT 1"))
+            return JSONResponse(
+                status_code=status.HTTP_200_OK,
+                content={
+                    "status": "ready",
+                    "database": "connected",
+                    "app": settings.app_name,
+                    "privacy_mode": settings.privacy_mode,
+                },
+            )
+        except Exception:
+            return JSONResponse(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                content={
+                    "status": "not_ready",
+                    "database": "unavailable",
+                    "app": settings.app_name,
+                },
+            )
 
     return app
 

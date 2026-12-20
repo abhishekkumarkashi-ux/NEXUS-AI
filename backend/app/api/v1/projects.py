@@ -26,11 +26,7 @@ async def create_project(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Project:
-    await workspace_service.get_user_vault_or_404(db, payload.vault_id, current_user)
-    project = Project(**payload.model_dump())
-    db.add(project)
-    await db.flush()
-    return project
+    return await workspace_service.create_project(db, current_user, payload.model_dump())
 
 
 @router.get("/{project_id}", response_model=ProjectResponse)
@@ -50,10 +46,9 @@ async def update_project(
     db: AsyncSession = Depends(get_db),
 ) -> Project:
     project = await workspace_service.get_user_project_or_404(db, project_id, current_user)
-    for field, value in payload.model_dump(exclude_unset=True).items():
-        setattr(project, field, value)
-    await db.flush()
-    return project
+    return await workspace_service.update_project(
+        db, project, current_user, payload.model_dump(exclude_unset=True)
+    )
 
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -63,6 +58,5 @@ async def delete_project(
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     project = await workspace_service.get_user_project_or_404(db, project_id, current_user)
-    await db.delete(project)
-    await db.flush()
+    await workspace_service.delete_project(db, project, current_user)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
