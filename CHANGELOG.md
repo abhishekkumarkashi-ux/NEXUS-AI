@@ -4,6 +4,18 @@ This file records every feature, fix, audit resolution, file addition, and verif
 
 ---
 
+## Phase 10–12 Final Release Audit Fixes
+- **Status**: COMPLETED
+- **Verification**: `45 passed in 37.81s` (`pytest`), `All checks passed!` (`ruff backend scripts/run_benchmark.py`), `docker compose config --quiet` (exit `0`).
+- **Fixed**:
+  - `docker/nginx.conf`: Raised `client_max_body_size` from default `1m` to `25m` (preventing `413` on valid PDF/DOCX uploads up to 20 MB), added `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` headers, and set `proxy_read_timeout 120s`.
+  - `docker-compose.yml`: Switched dashboard `depends_on` to `backend: condition: service_healthy` and added `extra_hosts: ["host.docker.internal:host-gateway"]` for Linux Ollama reachability.
+  - `backend/app/services/admin_service.py`: Rejected symlink backup files and validated SQLite magic header bytes (`SQLite format 3\x00`) before restoring; added `project_id`, `summary`, and `superseded_by_id` to exported memory JSON.
+  - `backend/app/api/v1/admin.py`: Recorded `admin.backup_created` and `admin.backup_restored` audit events.
+  - `backend/tests/test_phase10_security.py`: Added regression tests for invalid SQLite header rejection and expanded memory export fields.
+
+---
+
 ## Phase 12 — Final Release & Deployment (`v0.1.0`)
 - **Status**: COMPLETED
 - **Verification**:

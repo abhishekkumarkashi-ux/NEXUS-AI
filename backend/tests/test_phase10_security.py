@@ -61,6 +61,12 @@ def test_sqlite_backup_and_restore_roundtrip_and_traversal_block(tmp_path: Path)
         with pytest.raises(BadRequestError):
             restore_sqlite_backup(bad, sync_url=sync_url)
 
+    # Corrupted / non-SQLite file header strictly rejected
+    fake_db = tmp_path / "backups" / "fake.db"
+    fake_db.write_bytes(b"NOT_A_SQLITE_DATABASE_HEADER")
+    with pytest.raises(BadRequestError, match="valid SQLite database"):
+        restore_sqlite_backup("fake.db", sync_url=sync_url)
+
     # Restore valid backup -> original state recovered!
     restore_sqlite_backup(backup_info["filename"], sync_url=sync_url)
     conn = sqlite3.connect(str(db_file))
@@ -147,11 +153,25 @@ async def test_audit_export_isolation_and_full_account_deletion(
     ).status_code == 400
 
     # Export returns full structured vault backup
+    await client.post(
+        "/api/v1/memories",
+        json={
+            "vault_id": vault_id,
+            "category": "semantic",
+            "title": "Exported Memory",
+            "content": "Verifies full export fields.",
+        },
+        headers=alice,
+    )
     exp = (await client.post(f"/api/v1/admin/export/{vault_id}", headers=alice)).json()
     assert exp["schema_version"] == "1.0"
     assert exp["vault"]["id"] == vault_id
     assert len(exp["notes"]) == 1
     assert len(exp["note_versions"]) == 1
+    assert len(exp["memories"]) == 1
+    assert "project_id" in exp["memories"][0]
+    assert "superseded_by_id" in exp["memories"][0]
+    assert "summary" in exp["memories"][0]
 
     # Audit log endpoint scoped strictly to authenticated user
     logs = (await client.get(f"/api/v1/admin/audit-logs?vault_id={vault_id}", headers=alice)).json()

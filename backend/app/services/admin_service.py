@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 _SAFE_BACKUP_NAME_RE = re.compile(r"^[a-zA-Z0-9._-]+\.db$")
+_SQLITE_MAGIC = b"SQLite format 3\x00"
 
 
 def _resolve_sqlite_db_path(sync_url: str | None = None) -> Path:
@@ -148,8 +149,10 @@ async def export_vault_data(db: AsyncSession, user: User, vault_id: str) -> dict
         "memories": [
             {
                 "id": m.id,
+                "project_id": m.project_id,
                 "category": m.category,
                 "title": m.title,
+                "summary": m.summary,
                 "content": m.content,
                 "status": m.status,
                 "importance": m.importance,
@@ -157,6 +160,7 @@ async def export_vault_data(db: AsyncSession, user: User, vault_id: str) -> dict
                 "composite_score": m.composite_score,
                 "is_pinned": m.is_pinned,
                 "version": m.version,
+                "superseded_by_id": m.superseded_by_id,
                 "tags_json": m.tags_json,
             }
             for m in memories
@@ -278,6 +282,12 @@ def restore_sqlite_backup(filename: str, sync_url: str | None = None) -> dict[st
     backup_path = _validate_backup_filename(filename, bdir)
     if not backup_path.exists():
         raise NotFoundError("Backup", filename)
+    if backup_path.is_symlink():
+        raise BadRequestError("Symlink backup files are not allowed")
+    with backup_path.open("rb") as fh:
+        header = fh.read(len(_SQLITE_MAGIC))
+    if header != _SQLITE_MAGIC:
+        raise BadRequestError("Backup file is not a valid SQLite database")
 
     src_conn = sqlite3.connect(str(backup_path))
     dst_conn = sqlite3.connect(str(db_path))

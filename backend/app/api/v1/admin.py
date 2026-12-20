@@ -8,6 +8,7 @@ from app.api.deps import get_current_user
 from app.db.session import get_db
 from app.models.core import User
 from app.services import admin_service
+from app.services.auth_service import record_audit
 
 router = APIRouter(prefix="/admin", tags=["Security & Governance"])
 
@@ -51,8 +52,20 @@ async def export_vault(
 
 
 @router.post("/backup")
-async def create_backup(_: User = Depends(get_current_user)) -> dict[str, Any]:
-    return admin_service.create_sqlite_backup()
+async def create_backup(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    info = admin_service.create_sqlite_backup()
+    await record_audit(
+        db,
+        action="admin.backup_created",
+        resource_type="backup",
+        resource_id=info["filename"],
+        user_id=current_user.id,
+        details={"size_bytes": info["size_bytes"]},
+    )
+    return info
 
 
 @router.get("/backups")
@@ -62,9 +75,19 @@ async def list_backups(_: User = Depends(get_current_user)) -> list[dict[str, An
 
 @router.post("/restore")
 async def restore_backup(
-    payload: RestoreRequest, _: User = Depends(get_current_user)
+    payload: RestoreRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    return admin_service.restore_sqlite_backup(payload.filename)
+    info = admin_service.restore_sqlite_backup(payload.filename)
+    await record_audit(
+        db,
+        action="admin.backup_restored",
+        resource_type="backup",
+        resource_id=payload.filename,
+        user_id=current_user.id,
+    )
+    return info
 
 
 @router.delete("/account")

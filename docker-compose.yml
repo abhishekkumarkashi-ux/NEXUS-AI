@@ -23,6 +23,8 @@ services:
       - nexus_data:/app/data
     ports:
       - "127.0.0.1:8000:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
 
   dashboard:
@@ -31,7 +33,8 @@ services:
       dockerfile: Dockerfile.dashboard
     container_name: nexus-ai-dashboard
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
       - "127.0.0.1:5173:80"
     restart: unless-stopped
