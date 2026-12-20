@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.v1 import (
+    agents,
     auth,
     graph,
     ingestion,
@@ -23,6 +24,7 @@ api_router.include_router(rag.router)
 api_router.include_router(memories.router)
 api_router.include_router(graph.router)
 api_router.include_router(intelligence.router)
+api_router.include_router(agents.router)
 api_router.include_router(notes.router)
 api_router.include_router(projects.router)
 api_router.include_router(tasks.router)

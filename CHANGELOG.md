@@ -4,6 +4,19 @@ This file records every feature, fix, audit resolution, file addition, and verif
 
 ---
 
+## Phase 8 — Agentic AI System
+- **Status**: COMPLETED
+- **Verification**: `37 passed in 27.42s` (`pytest`), `All checks passed!` (`ruff`).
+- **Added**:
+  - `backend/app/agents/registry.py`: 6 explicit, controlled agent workflows using real backend services (zero unrestricted delete/overwrite permissions): `research`, `memory`, `knowledge_graph`, `learning`, `project_intelligence`, and `maintenance` (with `_safe_filename()` path sanitization on proposed actions).
+  - `backend/app/schemas/agents.py`, `backend/app/services/agent_service.py`, `backend/app/api/v1/agents.py`: Persisted `AgentRun` & `AgentAction` lifecycle, timeouts (`asyncio.wait_for`), bounded retries, cancellation, human approval queue (`POST /agents/approvals/{id}` executing approved safe actions), double-decision `409` guard, auto-completion of parent run, and `AuditLog` tracking.
+  - `backend/tests/test_phase8_agents.py`: End-to-end test covering all 6 agents, failure persistence, approval execution, double-decision rejection, cancellation, and cross-user isolation.
+- **Modified**:
+  - `backend/app/api/v1/router.py`: Mounted `agents` router.
+  - `docs/TASK_TRACKER.md`, `docs/DEVELOPMENT_ROADMAP.md`: Marked Phase 8 `COMPLETED`.
+
+---
+
 ## Phase 6 & Phase 7 Audit Fixes
 - **Status**: COMPLETED
 - **Verification**: `36 passed in 26.72s` (`pytest`), `All checks passed!` (`ruff`).

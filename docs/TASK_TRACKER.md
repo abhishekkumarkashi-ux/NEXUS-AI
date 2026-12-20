@@ -22,7 +22,7 @@ Statuses: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `TESTING` | `COMPLETED`
 | P5-02 | 5 | Implement memory conflict detection & versioning | P5-01 | COMPLETED | Conflicts flagged, history preserved |
 | P6-01 | 6 | Implement Knowledge Graph Engine (NetworkX) | P3-01 | COMPLETED | Entities, dedup, typed edges w/ evidence |
 | P7-01 | 7 | Implement Advanced Intelligence features | P5-02, P6-01 | COMPLETED | Gaps, contradictions, consolidation, reuse |
-| P8-01 | 8 | Implement 6 controlled agents + approval queue | P4-02, P5-02, P6-01 | NOT_STARTED | Real runs persisted, approvals enforced |
+| P8-01 | 8 | Implement 6 controlled agents + approval queue | P4-02, P5-02, P6-01 | COMPLETED | Real runs persisted, approvals enforced |
 | P9-01 | 9 | Build React + Vite + Tailwind web dashboard | P8-01 | NOT_STARTED | All 8 pages build & hit real APIs |
 | P9-02 | 9 | Complete Obsidian sidebar, chat & approval UX | P8-01 | NOT_STARTED | Plugin compiles and connects to backend |
 | P10-01 | 10 | Security hardening, rate limit, backup & export | P9-01 | NOT_STARTED | Security, path-traversal, backup tests pass |
