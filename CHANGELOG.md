@@ -4,6 +4,25 @@ This file records every feature, fix, audit resolution, file addition, and verif
 
 ---
 
+## Phase 7 — Advanced Knowledge Intelligence
+- **Status**: COMPLETED
+- **Verification**: `34 passed in 24.21s` (`pytest`), `All checks passed!` (`ruff`).
+- **Added**:
+  - `backend/app/schemas/intelligence.py`, `backend/app/services/intelligence_service.py`, `backend/app/api/v1/intelligence.py`:
+    - Knowledge gap detection (unresolved `[[wikilinks]]`, underexplained multi-mention graph entities, unfinished/TODO stub notes).
+    - Contradiction comparison (side-by-side evidence & timestamps, newer-source detection, and full two-sided resolution endpoint closing Phase 5 limitation).
+    - Knowledge consolidation proposals for overlapping notes & memories (`requires_approval=True`, preserves originals).
+    - Temporal knowledge evolution timeline & outdated item tracking.
+    - Cross-project intelligence matching prior project memories & technical decisions against other projects.
+    - Proactive, prioritized, user-dismissible recommendations persisted in `AuditLog`.
+    - Consolidated `/health-report` endpoint with `0–100` knowledge health score.
+  - `backend/tests/test_phase7_intelligence.py`: Full end-to-end test covering all 6 intelligence capabilities + health report.
+- **Modified**:
+  - `backend/app/api/v1/router.py`: Mounted `intelligence` router.
+  - `docs/TASK_TRACKER.md`, `docs/DEVELOPMENT_ROADMAP.md`: Marked Phase 7 `COMPLETED`.
+
+---
+
 ## Phase 6 — Knowledge Graph Engine
 - **Status**: COMPLETED
 - **Verification**: `33 passed in 24.00s` (`pytest`), `All checks passed!` (`ruff`).
