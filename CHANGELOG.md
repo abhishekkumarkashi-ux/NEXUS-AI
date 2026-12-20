@@ -4,6 +4,16 @@ This file records every feature, fix, audit resolution, file addition, and verif
 
 ---
 
+## Phase 6 & Phase 7 Audit Fixes
+- **Status**: COMPLETED
+- **Verification**: `36 passed in 26.72s` (`pytest`), `All checks passed!` (`ruff`).
+- **Fixed**:
+  - `backend/app/services/graph_service.py`: Excluded relationships whose `source_note_id` points to a soft-deleted note from `_load_vault_graph_rows()` (subgraph, path, disconnected) and `list_relationships()`.
+  - `backend/app/services/intelligence_service.py`: Scoped contradiction partner lookup (`mem_b`) to `mem_a.vault_id`; rejected re-resolving non-pending conflict reviews with `409 Conflict`; excluded `superseded` historical memory versions from active temporal evolution counts; switched unfinished-marker detection to word-boundary regex `\b(todo|tbd|fixme)\b|wip:`.
+  - `backend/tests/test_phase6_7_audit.py`: Added 2 regression tests covering soft-deleted note exclusion from graph, word-boundary stub detection, superseded evolution filtering, double-resolve `409`, and cross-user isolation across all intelligence endpoints.
+
+---
+
 ## Phase 7 — Advanced Knowledge Intelligence
 - **Status**: COMPLETED
 - **Verification**: `34 passed in 24.21s` (`pytest`), `All checks passed!` (`ruff`).

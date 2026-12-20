@@ -32,11 +32,22 @@ async def _load_vault_graph_rows(
     entities = list(
         (await db.execute(select(Entity).where(Entity.vault_id == vault_id))).scalars().all()
     )
-    relationships = list(
+    active_note_ids = set(
         (
-            await db.execute(select(Relationship).where(Relationship.vault_id == vault_id))
-        ).scalars().all()
+            await db.execute(
+                select(Note.id).where(Note.vault_id == vault_id, Note.status == "active")
+            )
+        )
+        .scalars()
+        .all()
     )
+    all_rels = (
+        await db.execute(select(Relationship).where(Relationship.vault_id == vault_id))
+    ).scalars().all()
+    # Exclude edges whose provenance note was soft-deleted
+    relationships = [
+        r for r in all_rels if r.source_note_id is None or r.source_note_id in active_note_ids
+    ]
     return entities, relationships
 
 
@@ -223,9 +234,24 @@ async def list_relationships(
                 Relationship.target_entity_id == entity_id,
             )
         )
-    return list(
+    rels = list(
         (await db.execute(stmt.order_by(Relationship.confidence.desc()))).scalars().all()
     )
+    if not rels:
+        return []
+    note_ids = {r.source_note_id for r in rels if r.source_note_id}
+    if not note_ids:
+        return rels
+    active_ids = set(
+        (
+            await db.execute(
+                select(Note.id).where(Note.id.in_(note_ids), Note.status == "active")
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [r for r in rels if r.source_note_id is None or r.source_note_id in active_ids]
 
 
 async def update_relationship_status(

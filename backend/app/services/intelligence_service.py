@@ -1,7 +1,8 @@
+import re
 from datetime import UTC, datetime, timedelta
 from hashlib import sha1
 
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import ConflictError, NotFoundError
 from app.db.base import utc_now
 from app.engines.memory import (
     content_tokens,
@@ -123,10 +124,9 @@ async def detect_knowledge_gaps(
             )
 
     # 3. Stub / unfinished notes
-    markers = ("todo", "tbd", "fixme", "wip:")
+    marker_re = re.compile(r"\b(todo|tbd|fixme)\b|wip:", re.IGNORECASE)
     for note in notes:
-        lower = note.content.lower()
-        found_markers = [m for m in markers if m in lower]
+        found_markers = sorted({m.group(0).lower().rstrip(":") for m in marker_re.finditer(note.content)})
         if note.word_count < 25 or found_markers:
             reasons = []
             if note.word_count < 25:
@@ -272,9 +272,15 @@ async def resolve_contradiction(
     if row is None:
         raise NotFoundError("Conflict MemoryReview", review_id)
     rev, mem_a = row
+    if rev.status != "pending":
+        raise ConflictError(f"Contradiction review is already {rev.status}")
     other_id = str((rev.suggested_action_json or {}).get("conflicting_memory_id", ""))
     mem_b = (
-        (await db.execute(select(Memory).where(Memory.id == other_id))).scalar_one_or_none()
+        (
+            await db.execute(
+                select(Memory).where(Memory.id == other_id, Memory.vault_id == mem_a.vault_id)
+            )
+        ).scalar_one_or_none()
         if other_id
         else None
     )
@@ -465,7 +471,10 @@ async def get_temporal_evolution(
     memories = list(
         (
             await db.execute(
-                select(Memory).where(Memory.vault_id == vault_id, Memory.status != "archived")
+                select(Memory).where(
+                    Memory.vault_id == vault_id,
+                    Memory.status.notin_(["archived", "superseded"]),
+                )
             )
         ).scalars().all()
     )
