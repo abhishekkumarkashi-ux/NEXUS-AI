@@ -117,4 +117,63 @@ export class NexusApiClient {
       `/api/v1/vaults/${encodeURIComponent(vaultId)}/suggestions`
     );
   }
+
+  async search(query: string, topK = 5): Promise<{
+    hits: { note_id: string; relative_path: string; title: string; rerank_score: number; content: string }[];
+  }> {
+    const vaultId = this.getSettings().vaultId.trim();
+    if (!vaultId) {
+      throw new NexusApiError("Vault ID is not configured in NEXUS AI settings", 400);
+    }
+    return this.requestJson("POST", "/api/v1/search", {
+      vault_id: vaultId,
+      query,
+      mode: "hybrid",
+      top_k: topK,
+    });
+  }
+
+  async askVault(question: string): Promise<{
+    answer: string;
+    sufficient_evidence: boolean;
+    citations: { label: string; relative_path: string; score: number }[];
+  }> {
+    const vaultId = this.getSettings().vaultId.trim();
+    if (!vaultId) {
+      throw new NexusApiError("Vault ID is not configured in NEXUS AI settings", 400);
+    }
+    const conv = await this.requestJson<{ id: string }>("POST", "/api/v1/chat/conversations", {
+      vault_id: vaultId,
+      title: question.slice(0, 60),
+    });
+    return this.requestJson("POST", `/api/v1/chat/conversations/${conv.id}/ask`, {
+      question,
+      mode: "hybrid",
+      top_k: 5,
+    });
+  }
+
+  async runAgent(agentName: string, inputJson: Record<string, unknown> = {}): Promise<{
+    id: string;
+    status: string;
+  }> {
+    const vaultId = this.getSettings().vaultId.trim();
+    if (!vaultId) {
+      throw new NexusApiError("Vault ID is not configured in NEXUS AI settings", 400);
+    }
+    return this.requestJson("POST", "/api/v1/agents/run", {
+      vault_id: vaultId,
+      agent_name: agentName,
+      input_json: inputJson,
+    });
+  }
+
+  async decideApproval(actionId: string, decision: "approved" | "rejected"): Promise<{
+    id: string;
+    approval_status: string;
+  }> {
+    return this.requestJson("POST", `/api/v1/agents/approvals/${encodeURIComponent(actionId)}`, {
+      decision,
+    });
+  }
 }

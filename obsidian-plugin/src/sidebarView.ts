@@ -1,10 +1,13 @@
-import { ItemView, WorkspaceLeaf } from "obsidian";
+import { ItemView, Notice, WorkspaceLeaf } from "obsidian";
 import type NexusAiPlugin from "./main";
 
 export const NEXUS_SIDEBAR_VIEW_TYPE = "nexus-ai-sidebar";
 
 export class NexusSidebarView extends ItemView {
   private plugin: NexusAiPlugin;
+  private lastAnswer = "";
+  private lastCitations: string[] = [];
+  private chatInputValue = "";
 
   constructor(leaf: WorkspaceLeaf, plugin: NexusAiPlugin) {
     super(leaf);
@@ -21,6 +24,21 @@ export class NexusSidebarView extends ItemView {
 
   getIcon(): string {
     return "brain-circuit";
+  }
+
+  async askAndShow(question: string): Promise<void> {
+    this.chatInputValue = question;
+    try {
+      const res = await this.plugin.api.askVault(question);
+      this.lastAnswer = res.answer;
+      this.lastCitations = res.citations.map(
+        (c) => `[${c.label}] ${c.relative_path} (${Math.round(c.score * 100)}%)`
+      );
+    } catch (err) {
+      this.lastAnswer = `Error: ${err instanceof Error ? err.message : String(err)}`;
+      this.lastCitations = [];
+    }
+    await this.render();
   }
 
   async onOpen(): Promise<void> {
@@ -86,11 +104,48 @@ export class NexusSidebarView extends ItemView {
       await this.render();
     };
 
+    const maintBtn = actions.createEl("button", { text: "Run Maint. Agent" });
+    maintBtn.onclick = async () => {
+      try {
+        const run = await this.plugin.api.runAgent("maintenance");
+        new Notice(`Maintenance Agent finished (${run.status}).`);
+        await this.render();
+      } catch (err) {
+        new Notice(`Agent error: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    };
+
     const flushBtn = actions.createEl("button", { text: "Retry Queue" });
     flushBtn.onclick = async () => {
       await this.plugin.flushQueue();
       await this.render();
     };
+
+    // Ask AI Chat Box
+    container.createEl("h5", { text: "Ask Your Vault" });
+    const chatRow = container.createDiv({ cls: "nexus-actions" });
+    const input = chatRow.createEl("input", {
+      type: "text",
+      placeholder: "Ask a question...",
+    });
+    input.value = this.chatInputValue;
+    input.style.width = "100%";
+    const askBtn = chatRow.createEl("button", { text: "Ask" });
+    askBtn.onclick = async () => {
+      const q = input.value.trim();
+      if (!q) return;
+      await this.askAndShow(q);
+    };
+
+    if (this.lastAnswer) {
+      const ansBox = container.createDiv({ cls: "nexus-suggestion-item" });
+      ansBox.createDiv({ text: this.lastAnswer, cls: "nexus-suggestion-desc" });
+      if (this.lastCitations.length > 0) {
+        const citeDiv = ansBox.createDiv({ cls: "nexus-muted" });
+        citeDiv.style.marginTop = "6px";
+        citeDiv.setText(`Sources: ${this.lastCitations.join(" | ")}`);
+      }
+    }
 
     container.createEl("h5", { text: "Pending Suggestions & Approvals" });
     if (!healthy || !this.plugin.settings.vaultId || !this.plugin.settings.authToken) {
@@ -114,6 +169,30 @@ export class NexusSidebarView extends ItemView {
         const card = container.createDiv({ cls: "nexus-suggestion-item" });
         card.createDiv({ text: item.title, cls: "nexus-suggestion-title" });
         card.createDiv({ text: item.description, cls: "nexus-suggestion-desc" });
+        if (item.kind === "agent_action") {
+          const btnRow = card.createDiv({ cls: "nexus-actions" });
+          btnRow.style.marginTop = "6px";
+          const approveBtn = btnRow.createEl("button", { text: "Approve" });
+          approveBtn.onclick = async () => {
+            try {
+              await this.plugin.api.decideApproval(item.id, "approved");
+              new Notice("Action approved.");
+              await this.render();
+            } catch (err) {
+              new Notice(`Failed: ${err instanceof Error ? err.message : String(err)}`);
+            }
+          };
+          const rejectBtn = btnRow.createEl("button", { text: "Reject" });
+          rejectBtn.onclick = async () => {
+            try {
+              await this.plugin.api.decideApproval(item.id, "rejected");
+              new Notice("Action rejected.");
+              await this.render();
+            } catch (err) {
+              new Notice(`Failed: ${err instanceof Error ? err.message : String(err)}`);
+            }
+          };
+        }
       }
     } catch (err) {
       container.createDiv({

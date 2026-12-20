@@ -11,12 +11,14 @@ from app.api.v1 import (
     projects,
     rag,
     sync,
+    system,
     tasks,
     vaults,
 )
 
 api_router = APIRouter()
 api_router.include_router(auth.router)
+api_router.include_router(system.router)
 api_router.include_router(vaults.router)
 api_router.include_router(sync.router)
 api_router.include_router(ingestion.router)

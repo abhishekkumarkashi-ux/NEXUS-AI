@@ -1,0 +1,248 @@
+export interface User {
+  id: string;
+  email: string;
+  username: string;
+  is_active: boolean;
+}
+
+export interface Vault {
+  id: string;
+  name: string;
+  path: string | null;
+  description: string | null;
+  sync_status: string;
+  last_synced_at: string | null;
+}
+
+export interface SystemStatus {
+  app_name: string;
+  version: string;
+  environment: string;
+  privacy_mode: string;
+  llm_provider: string;
+  llm_model: string;
+  embedding_provider: string;
+  embedding_model: string;
+  embedding_dimension: number;
+  qdrant_mode: string;
+  chunk_size_tokens: number;
+  chunk_overlap_tokens: number;
+  memory_review_days: number;
+  host: string;
+  port: number;
+}
+
+export interface Conversation {
+  id: string;
+  vault_id: string;
+  title: string;
+  context_note_id: string | null;
+  created_at: string;
+}
+
+export interface CitationItem {
+  label: string;
+  note_id: string;
+  chunk_id: string;
+  relative_path: string;
+  title: string;
+  heading_hierarchy: string;
+  excerpt: string;
+  score: number;
+}
+
+export interface MessageItem {
+  id: string;
+  role: "user" | "assistant" | "system";
+  content: string;
+  citations_json: CitationItem[];
+  metadata_json: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface AskResponse {
+  conversation_id: string;
+  message_id: string;
+  answer: string;
+  sufficient_evidence: boolean;
+  citations: CitationItem[];
+  retrieved_facts_note: string;
+  suggestions: string[];
+  rewritten_query: string;
+  model_used: string;
+  fallback_used: boolean;
+}
+
+export interface MemoryItem {
+  id: string;
+  vault_id: string;
+  project_id: string | null;
+  category: "semantic" | "episodic" | "procedural" | "project";
+  title: string;
+  content: string;
+  summary: string | null;
+  status: string;
+  importance: number;
+  confidence: number;
+  recency_score: number;
+  access_count: number;
+  source_reliability: number;
+  composite_score: number;
+  is_pinned: boolean;
+  version: number;
+  tags_json: string[];
+  metadata_json: {
+    score_breakdown?: {
+      factors: Record<string, number>;
+      weights: Record<string, number>;
+      composite_score: number;
+    };
+  };
+  updated_at: string;
+}
+
+export interface MemoryDetail extends MemoryItem {
+  sources: { id: string; note_id: string | null; excerpt: string; reliability: number }[];
+  reviews: { id: string; review_type: string; status: string; reason: string }[];
+}
+
+export interface EntityItem {
+  id: string;
+  name: string;
+  normalized_name: string;
+  entity_type: string;
+  description: string | null;
+  mention_count: number;
+}
+
+export interface RelationshipItem {
+  id: string;
+  source_entity_id: string;
+  target_entity_id: string;
+  relation_type: string;
+  confidence: number;
+  status: "verified" | "suggested" | "rejected";
+  evidence_excerpt: string;
+  source_note_id: string | null;
+}
+
+export interface SubgraphResponse {
+  vault_id: string;
+  node_count: number;
+  edge_count: number;
+  nodes: EntityItem[];
+  edges: RelationshipItem[];
+}
+
+export interface AgentDescriptor {
+  name: string;
+  title: string;
+  description: string;
+  permissions: string[];
+  can_propose_actions: boolean;
+}
+
+export interface AgentAction {
+  id: string;
+  agent_run_id: string;
+  action_type: string;
+  target_path: string | null;
+  description: string;
+  requires_approval: boolean;
+  approval_status: string;
+  executed_at: string | null;
+}
+
+export interface AgentRun {
+  id: string;
+  agent_name: string;
+  task_type: string;
+  status: string;
+  output_json: Record<string, unknown>;
+  error_message: string | null;
+  created_at: string;
+  actions?: AgentAction[];
+}
+
+export interface HealthReport {
+  vault_id: string;
+  health_score: number;
+  active_notes: number;
+  total_memories: number;
+  gaps_count: number;
+  contradictions_count: number;
+  consolidations_count: number;
+  outdated_notes_count: number;
+  cross_project_count: number;
+  recommendations_count: number;
+}
+
+export interface KnowledgeGap {
+  gap_id: string;
+  gap_type: string;
+  topic: string;
+  explanation: string;
+  evidence: string[];
+  suggested_action: string;
+}
+
+export interface Contradiction {
+  review_id: string | null;
+  memory_a_id: string;
+  memory_a_title: string;
+  evidence_a: string;
+  memory_b_id: string;
+  memory_b_title: string;
+  evidence_b: string;
+  reason: string;
+  explanation: string;
+  newer_memory_id: string;
+}
+
+export interface Consolidation {
+  proposal_id: string;
+  target_type: string;
+  titles: string[];
+  similarity: number;
+  explanation: string;
+  proposed_action: string;
+}
+
+export interface CrossProjectMatch {
+  source_project_name: string;
+  target_project_name: string;
+  reusable_type: string;
+  title: string;
+  evidence: string;
+  explanation: string;
+  similarity: number;
+}
+
+export interface Recommendation {
+  rec_id: string;
+  rec_type: string;
+  priority: string;
+  title: string;
+  explanation: string;
+  evidence: string[];
+}
+
+export interface ProjectItem {
+  id: string;
+  vault_id: string;
+  name: string;
+  description: string | null;
+  status: string;
+  objectives_json: string[];
+  blockers_json: string[];
+  decisions_json: { title?: string; detail?: string }[];
+}
+
+export interface TaskItem {
+  id: string;
+  vault_id: string;
+  project_id: string | null;
+  title: string;
+  status: string;
+  priority: string;
+}

@@ -100,6 +100,77 @@ export default class NexusAiPlugin extends Plugin {
         await this.flushQueue();
       },
     });
+
+    this.addCommand({
+      id: "nexus-ask-current-note",
+      name: "NEXUS AI: Ask About Current Note",
+      callback: async () => {
+        const active = this.app.workspace.getActiveFile();
+        if (!active) {
+          new Notice("No active note open.");
+          return;
+        }
+        await this.activateSidebar();
+        const view = this.getSidebarView();
+        if (view) await view.askAndShow(`Summarize key ideas and connections for "${active.basename}"`);
+      },
+    });
+
+    this.addCommand({
+      id: "nexus-ask-selected-text",
+      name: "NEXUS AI: Ask About Selected Text",
+      editorCallback: async (editor) => {
+        const selection = editor.getSelection().trim();
+        if (!selection) {
+          new Notice("Select some text first.");
+          return;
+        }
+        await this.activateSidebar();
+        const view = this.getSidebarView();
+        if (view) await view.askAndShow(`Explain and connect this concept in my vault: ${selection}`);
+      },
+    });
+
+    this.addCommand({
+      id: "nexus-find-related",
+      name: "NEXUS AI: Find Related Notes",
+      callback: async () => {
+        const active = this.app.workspace.getActiveFile();
+        if (!active) {
+          new Notice("No active note open.");
+          return;
+        }
+        try {
+          const res = await this.api.search(active.basename, 5);
+          const summary = res.hits.map((h) => h.relative_path).join(", ");
+          new Notice(summary ? `Related: ${summary}` : "No related indexed notes found.");
+        } catch (err) {
+          new Notice(`Search failed: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      },
+    });
+
+    this.addCommand({
+      id: "nexus-run-maintenance",
+      name: "NEXUS AI: Run Maintenance Agent",
+      callback: async () => {
+        try {
+          const res = await this.api.runAgent("maintenance");
+          new Notice(`Maintenance Agent completed (${res.status}).`);
+          await this.refreshSidebar();
+        } catch (err) {
+          new Notice(`Agent failed: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      },
+    });
+  }
+
+  private getSidebarView(): NexusSidebarView | null {
+    const leaves = this.app.workspace.getLeavesOfType(NEXUS_SIDEBAR_VIEW_TYPE);
+    if (leaves.length > 0 && leaves[0].view instanceof NexusSidebarView) {
+      return leaves[0].view;
+    }
+    return null;
   }
 
   private registerVaultListeners(): void {

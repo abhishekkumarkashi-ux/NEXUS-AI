@@ -4,6 +4,25 @@ This file records every feature, fix, audit resolution, file addition, and verif
 
 ---
 
+## Phase 9 — Web Dashboard & Obsidian Experience
+- **Status**: COMPLETED
+- **Verification**:
+  - Dashboard: `tsc --noEmit` (0 errors), `vite build` (`dist/assets/index-ipaiZpWW.js` 192.66 kB / gzip 57.35 kB).
+  - Obsidian Plugin: `tsc --noEmit` (0 errors), `vitest` (`7 passed`), `esbuild` production build succeeded.
+  - Backend: `38 passed in 29.04s` (`pytest`), `All checks passed!` (`ruff`).
+- **Added**:
+  - `backend/app/api/v1/system.py`: Authenticated `GET /api/v1/system/status` exposing safe non-secret runtime metadata (privacy mode, providers, models, vector mode, review period).
+  - `dashboard/`: Full React 18 + TypeScript (strict) + Vite + Tailwind CSS v3 web application with dark/light mode, register/login auth, vault selector, and all 8 live API-connected sections:
+    - `OverviewPage.tsx`, `AssistantPage.tsx`, `MemoryPage.tsx`, `GraphPage.tsx`, `AgentsPage.tsx`, `HealthPage.tsx`, `ProjectsPage.tsx`, `SettingsPage.tsx`.
+    - Shared typed API client (`src/api.ts`), types (`src/types.ts`), reusable UI components (`src/components/ui.tsx`).
+- **Modified**:
+  - `obsidian-plugin/src/apiClient.ts`, `sidebarView.ts`, `main.ts`: Added inline Ask AI chat with verified citations, Ask About Current Note, Ask About Selected Text, Find Related Notes, Run Maintenance Agent, and inline Approve/Reject controls.
+  - `backend/app/api/v1/router.py`: Mounted `system` router.
+  - `backend/tests/test_health.py`: Added `test_system_status_requires_auth_and_hides_secrets`.
+  - `docs/TASK_TRACKER.md`, `docs/DEVELOPMENT_ROADMAP.md`: Marked Phase 9 `COMPLETED`.
+
+---
+
 ## Phase 8 — Agentic AI System
 - **Status**: COMPLETED
 - **Verification**: `37 passed in 27.42s` (`pytest`), `All checks passed!` (`ruff`).
