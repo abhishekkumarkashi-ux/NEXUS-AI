@@ -14,8 +14,8 @@ Statuses: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `TESTING` | `COMPLETED`
 | P1-03 | 1 | Implement Vault/Note/Project/Task CRUD APIs | P1-02 | COMPLETED | CRUD integration tests pass |
 | P2-01 | 2 | Build native Obsidian plugin (TypeScript) | P1-03 | COMPLETED | `npm run build` produces `main.js` |
 | P2-02 | 2 | Implement incremental sync & vault listeners | P2-01 | COMPLETED | Create/modify/rename/delete sync tests |
-| P3-01 | 3 | Implement multi-format ingestion pipeline | P1-03 | NOT_STARTED | MD/TXT/PDF/DOCX/CSV/code extract & chunk |
-| P3-02 | 3 | Implement embedding providers & Qdrant store | P3-01 | NOT_STARTED | Dedup, hashing, reindex & retry tested |
+| P3-01 | 3 | Implement multi-format ingestion pipeline | P1-03 | COMPLETED | MD/TXT/PDF/DOCX/CSV/code extract & chunk |
+| P3-02 | 3 | Implement embedding providers & Qdrant store | P3-01 | COMPLETED | Dedup, hashing, reindex & retry tested |
 | P4-01 | 4 | Implement hybrid retrieval (vector + BM25 + RRF) | P3-02 | NOT_STARTED | Hybrid search & metadata filters pass |
 | P4-02 | 4 | Implement RAG Q&A with verified citations | P4-01 | NOT_STARTED | Citations resolve to existing notes |
 | P5-01 | 5 | Implement Adaptive Memory Engine (4 categories) | P3-01 | NOT_STARTED | Extract, score, reinforce, decay, review |

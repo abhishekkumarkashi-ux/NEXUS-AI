@@ -2,6 +2,7 @@ import re
 from hashlib import sha256
 
 from app.core.exceptions import BadRequestError, ConflictError, NotFoundError
+from app.engines.vector_store import get_vector_store
 from app.models.core import User, Vault
 from app.models.knowledge import Note, NoteVersion
 from app.models.workspace import Project, Task
@@ -248,6 +249,7 @@ async def update_note(
 
 async def soft_delete_note(db: AsyncSession, note: Note, user: User) -> None:
     note.status = "deleted"
+    get_vector_store().delete_by_note(note.vault_id, note.id)
     await db.flush()
     await record_audit(
         db,

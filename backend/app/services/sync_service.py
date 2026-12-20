@@ -5,6 +5,7 @@ from typing import Any
 import yaml
 from app.core.exceptions import BadRequestError, ConflictError
 from app.db.base import utc_now
+from app.engines.vector_store import get_vector_store
 from app.models.agents import AgentAction, AgentRun
 from app.models.core import AuditLog, User, Vault
 from app.models.knowledge import Note, NoteVersion
@@ -326,6 +327,7 @@ async def process_sync_event(
             message=f"Note not found for delete: {safe_path}",
         )
     note.status = "deleted"
+    get_vector_store().delete_by_note(vault_id, note.id)
     target_vault.last_synced_at = utc_now()
     await record_audit(
         db,
