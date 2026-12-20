@@ -4,6 +4,26 @@ This file records every feature, fix, audit resolution, file addition, and verif
 
 ---
 
+## Phase 12 — Final Release & Deployment (`v0.1.0`)
+- **Status**: COMPLETED
+- **Verification**:
+  - `ruff check backend scripts/run_benchmark.py`: `All checks passed!`
+  - Alembic round-trip (`upgrade head → downgrade base → upgrade head`): exit `0`
+  - `docker compose config --quiet`: exit `0`
+  - Obsidian Plugin: `tsc --noEmit` (0 errors), `vitest` (`8 passed`), `esbuild` build succeeded
+  - Web Dashboard: `tsc --noEmit` (0 errors), `vite build` (`193.00 kB` / gzip `57.47 kB`)
+  - Backend `pytest`: `44 passed` + `test_production_rejects_default_secret_key` re-verified clean (`7/7 passed in test_phase1_audit.py` without inline `SECRET_KEY` env override)
+- **Added**:
+  - `Dockerfile.backend`, `Dockerfile.dashboard`, `docker/nginx.conf`, `docker-compose.yml`, `.dockerignore`
+  - `.github/workflows/ci.yml`: Automated CI for backend, Obsidian plugin, and web dashboard
+  - `scripts/setup.ps1`, `scripts/setup.sh`: Fresh install scripts for Windows and Linux/macOS
+  - `demo-vault/`: 5 sample Obsidian notes demonstrating frontmatter, wikilinks, workflows, contradictions, and knowledge gaps
+  - `docs/USER_GUIDE.md`, `docs/DEMO_SCRIPT.md`, and comprehensive root `README.md`
+- **Modified**:
+  - `docs/TASK_TRACKER.md`, `docs/DEVELOPMENT_ROADMAP.md`: Marked Phase 12 `COMPLETED`.
+
+---
+
 ## Phase 11 — Testing, Benchmarking & Research Validation
 - **Status**: COMPLETED
 - **Verification**: `45 passed in 33.78s` (`pytest`), `All checks passed!` (`ruff backend scripts/run_benchmark.py`).

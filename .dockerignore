@@ -1,0 +1,13 @@
+.git
+.venv
+**/__pycache__
+**/node_modules
+dashboard/dist
+obsidian-plugin/main.js
+obsidian-plugin/data.json
+data
+.env
+*.db
+*.log
+.pytest_cache
+.ruff_cache
