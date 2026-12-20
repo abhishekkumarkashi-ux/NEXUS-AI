@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
@@ -29,8 +29,8 @@ async def list_memories(
     status_filter: MemoryStatus | None = None,
     project_id: str | None = None,
     is_pinned: bool | None = None,
-    min_score: float | None = None,
-    query: str | None = None,
+    min_score: float | None = Query(default=None, ge=0.0, le=1.0),
+    query: str | None = Query(default=None, max_length=1000),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> list[Memory]:

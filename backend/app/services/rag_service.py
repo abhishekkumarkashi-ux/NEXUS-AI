@@ -131,8 +131,12 @@ async def get_user_conversation_or_404(
     db: AsyncSession, conversation_id: str, user: User
 ) -> Conversation:
     result = await db.execute(
-        select(Conversation).where(
-            Conversation.id == conversation_id, Conversation.user_id == user.id
+        select(Conversation)
+        .join(Vault, Conversation.vault_id == Vault.id)
+        .where(
+            Conversation.id == conversation_id,
+            Conversation.user_id == user.id,
+            Vault.owner_id == user.id,
         )
     )
     conv = result.scalar_one_or_none()
@@ -171,13 +175,13 @@ async def _verify_citations(
         .all()
     )
     citations: list[CitationItem] = []
-    for idx, cand in enumerate(candidates, start=1):
+    for cand in candidates:
         if cand.note_id not in existing_ids:
             continue
         excerpt = cand.content.strip()[:280]
         citations.append(
             CitationItem(
-                label=f"S{idx}",
+                label=f"S{len(citations) + 1}",
                 note_id=cand.note_id,
                 chunk_id=cand.chunk_id,
                 relative_path=cand.relative_path,
@@ -250,9 +254,10 @@ async def ask_question(
     db.add(user_msg)
     await db.flush()
 
-    filter_dict = _filters_to_dict(filters)
-    if filter_dict is None and conv.context_note_id:
-        filter_dict = {"note_id": conv.context_note_id}
+    filter_dict = _filters_to_dict(filters) or {}
+    if conv.context_note_id and "note_id" not in filter_dict:
+        filter_dict["note_id"] = conv.context_note_id
+    effective_filters = filter_dict if filter_dict else None
 
     plan, ranked = await hybrid_retrieve(
         db=db,
@@ -262,12 +267,17 @@ async def ask_question(
         vector_store=store,
         mode=mode,
         top_k=top_k,
-        filters=filter_dict,
+        filters=effective_filters,
         conversation_context=history_context,
     )
 
     best_score = ranked[0].rerank_score if ranked else 0.0
-    if not ranked or best_score < min_evidence_score:
+    citations = (
+        await _verify_citations(db, conv.vault_id, ranked)
+        if ranked and best_score >= min_evidence_score
+        else []
+    )
+    if not ranked or best_score < min_evidence_score or not citations:
         answer = (
             "Insufficient evidence in your vault to answer this question reliably. "
             "Try indexing more relevant notes or broadening your query."
@@ -303,7 +313,6 @@ async def ask_question(
             fallback_used=False,
         )
 
-    citations = await _verify_citations(db, conv.vault_id, ranked)
     prompt = _assemble_context_prompt(question, citations, ranked)
 
     fallback_used = False

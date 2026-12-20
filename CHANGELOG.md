@@ -4,6 +4,17 @@ This file records every feature, fix, audit resolution, file addition, and verif
 
 ---
 
+## Phase 4 & Phase 5 Audit Fixes
+- **Status**: COMPLETED
+- **Verification**: `31 passed in 22.88s` (`pytest`), `All checks passed!` (`ruff`).
+- **Fixed**:
+  - `backend/app/services/rag_service.py`: Added `Vault.owner_id` join in `get_user_conversation_or_404()`; preserved `context_note_id` scope when explicit `filters.tags` are passed; ensured contiguous `[S1]`, `[S2]` citation labels after filtering inactive notes; guarded against returning `sufficient_evidence=True` if `_verify_citations()` returns empty.
+  - `backend/app/services/memory_service.py`: Re-run `_flag_conflicts_for_memory()` on newly created versioned memories (`PATCH /memories/{id}`); auto-resolve stale pending `expiration` reviews on superseded versions.
+  - `backend/app/api/v1/memories.py`: Added bounds validation (`min_score` in `[0.0, 1.0]`, `query` max length `1000`).
+  - `backend/tests/test_phase4_5_audit.py`: Added 2 regression tests covering context-note scoping, contiguous citation labeling, cross-vault FK rejection, version conflict re-check, stale expiration closing, `min_score` bounds, and cross-user isolation.
+
+---
+
 ## Phase 5 — Adaptive Memory Intelligence Engine
 - **Status**: COMPLETED
 - **Verification**: `29 passed in 19.37s` (`pytest`), `All checks passed!` (`ruff`).

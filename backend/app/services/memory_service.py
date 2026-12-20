@@ -429,7 +429,22 @@ async def update_memory(db: AsyncSession, user: User, memory_id: str, updates: d
 
         mem.status = "superseded"
         mem.superseded_by_id = new_mem.id
+        # Close stale pending expiration reviews on superseded version
+        stale_reviews = (
+            await db.execute(
+                select(MemoryReview).where(
+                    MemoryReview.memory_id == mem.id,
+                    MemoryReview.review_type == "expiration",
+                    MemoryReview.status == "pending",
+                )
+            )
+        ).scalars().all()
+        for rev in stale_reviews:
+            rev.status = "resolved"
+            rev.resolved_at = now
         await db.flush()
+        # Re-run conflict detection on the newly created version
+        await _flag_conflicts_for_memory(db, new_mem)
         await record_audit(
             db,
             action="memory.version_created",
