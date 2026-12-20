@@ -8,7 +8,7 @@ Development proceeds strictly phase by phase. Each phase must satisfy its accept
 | 1 | Backend Foundation | SQLAlchemy ORM (17 entities), Alembic migrations, JWT auth, CRUD APIs, logging, error handling | COMPLETED |
 | 2 | Obsidian Integration | Native TS plugin, vault listeners, incremental sync, commands, sidebar, suggestions | COMPLETED |
 | 3 | Intelligent Knowledge Ingestion | Multi-format extraction (MD/TXT/PDF/DOCX/CSV/code), heading-aware chunking, hashing, dedup, embeddings | COMPLETED |
-| 4 | Hybrid RAG Intelligence | Vector + keyword (BM25/FTS) search, RRF fusion, reranking, query expansion, strict citations | NOT_STARTED |
+| 4 | Hybrid RAG Intelligence | Vector + keyword (BM25/FTS) search, RRF fusion, reranking, query expansion, strict citations | COMPLETED |
 | 5 | Adaptive Memory Engine | 4 memory types, interpretable scoring, provenance, reinforcement, decay, review, conflicts, versioning | NOT_STARTED |
 | 6 | Knowledge Graph Engine | Entity extraction, dedup, typed relationships with evidence, NetworkX traversal, related notes | NOT_STARTED |
 | 7 | Advanced Knowledge Intelligence | Knowledge gaps, contradictions, consolidation, temporal evolution, cross-project reuse, recommendations | NOT_STARTED |

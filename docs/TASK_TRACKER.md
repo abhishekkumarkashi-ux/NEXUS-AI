@@ -16,8 +16,8 @@ Statuses: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `TESTING` | `COMPLETED`
 | P2-02 | 2 | Implement incremental sync & vault listeners | P2-01 | COMPLETED | Create/modify/rename/delete sync tests |
 | P3-01 | 3 | Implement multi-format ingestion pipeline | P1-03 | COMPLETED | MD/TXT/PDF/DOCX/CSV/code extract & chunk |
 | P3-02 | 3 | Implement embedding providers & Qdrant store | P3-01 | COMPLETED | Dedup, hashing, reindex & retry tested |
-| P4-01 | 4 | Implement hybrid retrieval (vector + BM25 + RRF) | P3-02 | NOT_STARTED | Hybrid search & metadata filters pass |
-| P4-02 | 4 | Implement RAG Q&A with verified citations | P4-01 | NOT_STARTED | Citations resolve to existing notes |
+| P4-01 | 4 | Implement hybrid retrieval (vector + BM25 + RRF) | P3-02 | COMPLETED | Hybrid search & metadata filters pass |
+| P4-02 | 4 | Implement RAG Q&A with verified citations | P4-01 | COMPLETED | Citations resolve to existing notes |
 | P5-01 | 5 | Implement Adaptive Memory Engine (4 categories) | P3-01 | NOT_STARTED | Extract, score, reinforce, decay, review |
 | P5-02 | 5 | Implement memory conflict detection & versioning | P5-01 | NOT_STARTED | Conflicts flagged, history preserved |
 | P6-01 | 6 | Implement Knowledge Graph Engine (NetworkX) | P3-01 | NOT_STARTED | Entities, dedup, typed edges w/ evidence |

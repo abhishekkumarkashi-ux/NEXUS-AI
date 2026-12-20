@@ -191,8 +191,9 @@ def _matches_filters(rec: VectorRecord, filters: dict[str, Any]) -> bool:
             if rec.note_id != expected:
                 return False
         elif key == "tags":
-            note_tags = set(rec.payload.get("tags", []))
-            if not set(expected).issubset(note_tags):
+            note_tags = {str(t).lower() for t in rec.payload.get("tags", [])}
+            req_tags = {str(t).lower() for t in expected}
+            if not req_tags.issubset(note_tags):
                 return False
         else:
             if rec.payload.get(key) != expected:
