@@ -4,6 +4,26 @@ This file records every feature, fix, audit resolution, file addition, and verif
 
 ---
 
+## Phase 11 — Testing, Benchmarking & Research Validation
+- **Status**: COMPLETED
+- **Verification**: `45 passed in 33.78s` (`pytest`), `All checks passed!` (`ruff backend scripts/run_benchmark.py`).
+- **Measured Benchmark Highlights** (`scripts/run_benchmark.py`, 15-note synthetic vault, 10 labeled queries, `local_hash v1.0 384d`):
+  - Baseline `vector`: Recall@5 `1.0000`, MRR `0.9333`, Avg Latency `4.72 ms`.
+  - Keyword `BM25`: Recall@5 `1.0000`, MRR `0.9500`, Avg Latency `4.18 ms`.
+  - NEXUS `hybrid` (RRF k=60 + reranker): Recall@5 `1.0000`, MRR `0.9500` (`+0.0167` vs baseline), Avg Latency `5.80 ms`.
+  - Citation Correctness: `50/50 (100.0%)`.
+  - Indexing + Memory + Graph Throughput: `27.62 notes/sec`.
+  - Adaptive Memory Boost (fresh reinforced vs stale unreinforced): `+0.2883` (`0.7233` vs `0.4350`).
+- **Added**:
+  - `scripts/run_benchmark.py`: Reproducible benchmark runner.
+  - `docs/benchmark_results.json`, `docs/BENCHMARK_REPORT.md`: Raw measured results, methodology, and honest limitations.
+  - `docs/TESTING_GUIDE.md`: Full testing & verification guide across backend, plugin, dashboard, migrations, and benchmark.
+  - `backend/tests/test_phase11_e2e.py`: Full end-to-end user journey test + valid PDF parsing test (closing Phase 3 positive PDF gap).
+- **Modified**:
+  - `docs/TASK_TRACKER.md`, `docs/DEVELOPMENT_ROADMAP.md`: Marked Phase 11 `COMPLETED`.
+
+---
+
 ## Phase 10 — Security, Privacy & Reliability
 - **Status**: COMPLETED
 - **Verification**: `43 passed in 31.07s` (`pytest`), `All checks passed!` (`ruff`).

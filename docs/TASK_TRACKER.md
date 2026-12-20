@@ -26,5 +26,5 @@ Statuses: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `TESTING` | `COMPLETED`
 | P9-01 | 9 | Build React + Vite + Tailwind web dashboard | P8-01 | COMPLETED | All 8 pages build & hit real APIs |
 | P9-02 | 9 | Complete Obsidian sidebar, chat & approval UX | P8-01 | COMPLETED | Plugin compiles and connects to backend |
 | P10-01 | 10 | Security hardening, rate limit, backup & export | P9-01 | COMPLETED | Security, path-traversal, backup tests pass |
-| P11-01 | 11 | Full test suite & reproducible benchmark report | P10-01 | NOT_STARTED | Benchmark compares baseline vs NEXUS |
+| P11-01 | 11 | Full test suite & reproducible benchmark report | P10-01 | COMPLETED | Benchmark compares baseline vs NEXUS |
 | P12-01 | 12 | Docker Compose, scripts, README, final release | P11-01 | NOT_STARTED | Fresh install & build verified |

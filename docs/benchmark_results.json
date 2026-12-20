@@ -1,0 +1,53 @@
+{
+  "generated_at": "2026-12-20T19:21:05.667191+00:00",
+  "environment": {
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10",
+    "cpu_count": 12,
+    "embedding_model": "local_hash v1.0 (384d)",
+    "llm_model": "extractive_local"
+  },
+  "dataset": {
+    "note_count": 15,
+    "chunk_count": 15,
+    "query_count": 10
+  },
+  "indexing": {
+    "total_seconds": 0.543,
+    "notes_per_sec": 27.62,
+    "chunks_per_sec": 27.62
+  },
+  "retrieval": {
+    "vector": {
+      "precision_at_5": 0.2,
+      "recall_at_5": 1.0,
+      "mrr": 0.9333,
+      "avg_latency_ms": 4.72,
+      "p95_latency_ms": 5.52
+    },
+    "keyword": {
+      "precision_at_5": 0.2,
+      "recall_at_5": 1.0,
+      "mrr": 0.95,
+      "avg_latency_ms": 4.18,
+      "p95_latency_ms": 6.7
+    },
+    "hybrid": {
+      "precision_at_5": 0.2,
+      "recall_at_5": 1.0,
+      "mrr": 0.95,
+      "avg_latency_ms": 5.8,
+      "p95_latency_ms": 7.12
+    }
+  },
+  "citations": {
+    "total_returned": 50,
+    "valid_resolved": 50,
+    "correctness_rate": 1.0
+  },
+  "adaptive_memory": {
+    "stale_unreinforced_score": 0.435,
+    "fresh_reinforced_score": 0.7233,
+    "delta_boost": 0.2883
+  }
+}
