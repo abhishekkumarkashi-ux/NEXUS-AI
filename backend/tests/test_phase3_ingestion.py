@@ -255,3 +255,122 @@ async def test_embedding_retry_and_error_recovery(
     assert ok_res.status == "indexed"
     assert note.status == "active"
     assert note.error_message is None
+
+
+@pytest.mark.asyncio
+async def test_phase3_audit_regressions_stale_index_rename_and_vault_delete(
+    client: AsyncClient, isolated_vector_store: LocalVectorStore
+) -> None:
+    headers, vault_id = await _setup_vault(client)
+
+    # Ingest initial note
+    res = (
+        await client.post(
+            "/api/v1/notes/ingest/text",
+            json={
+                "vault_id": vault_id,
+                "relative_path": "Audit/Original.md",
+                "title": "Original",
+                "content": "# Original\nInitial indexed text.",
+            },
+            headers=headers,
+        )
+    ).json()
+    note_id = res["note_id"]
+    assert isolated_vector_store.count(vault_id) == 1
+
+    # 1. Rename via sync updates vector payload relative_path & title
+    ren = await client.post(
+        f"/api/v1/vaults/{vault_id}/sync/event",
+        json={
+            "event_type": "rename",
+            "old_relative_path": "Audit/Original.md",
+            "relative_path": "Audit/Renamed.md",
+            "title": "Renamed",
+        },
+        headers=headers,
+    )
+    assert ren.status_code == 200
+    hits = isolated_vector_store.search(
+        vault_id,
+        (await LocalHashEmbeddingProvider().embed_texts(["Initial indexed text"]))[0],
+        limit=1,
+    )
+    assert hits[0].payload["relative_path"] == "Audit/Renamed.md"
+    assert hits[0].payload["title"] == "Renamed"
+
+    # 2. Modify via sync clears stale vectors so force=False re-indexes fresh content
+    mod = await client.post(
+        f"/api/v1/vaults/{vault_id}/sync/event",
+        json={
+            "event_type": "modify",
+            "relative_path": "Audit/Renamed.md",
+            "content": "# Updated\nBrand new knowledge.",
+        },
+        headers=headers,
+    )
+    assert mod.status_code == 200
+    assert isolated_vector_store.count(vault_id) == 0
+
+    reidx = (
+        await client.post(f"/api/v1/notes/{note_id}/reindex", headers=headers)
+    ).json()
+    assert reidx["status"] == "indexed"
+    assert isolated_vector_store.count(vault_id) == 1
+
+    # 3. Modify via PATCH /notes/{id} also invalidates stale vectors
+    patch = await client.patch(
+        f"/api/v1/notes/{note_id}",
+        json={"content": "# Patched\nUpdated via REST API."},
+        headers=headers,
+    )
+    assert patch.status_code == 200
+    assert isolated_vector_store.count(vault_id) == 0
+
+    reidx2 = (
+        await client.post(f"/api/v1/notes/{note_id}/reindex", headers=headers)
+    ).json()
+    assert reidx2["status"] == "indexed"
+    assert isolated_vector_store.count(vault_id) == 1
+
+    # 4. Empty text extraction & traversal filename return 400
+    assert (
+        await client.post(
+            "/api/v1/notes/ingest/file",
+            data={"vault_id": vault_id},
+            files={"file": ("blank.txt", b"   \n\n  ", "text/plain")},
+            headers=headers,
+        )
+    ).status_code == 400
+    assert (
+        await client.post(
+            "/api/v1/notes/ingest/file",
+            data={"vault_id": vault_id},
+            files={"file": ("../../evil.txt", b"nope", "text/plain")},
+            headers=headers,
+        )
+    ).status_code == 400
+
+    # 5. Unauthorized upload returns 404 before parsing even invalid file extension
+    await client.post(
+        "/api/v1/auth/register",
+        json={"email": "other3@example.com", "username": "other3_u", "password": "StrongPassword123!"},
+    )
+    other_tok = (
+        await client.post(
+            "/api/v1/auth/login",
+            json={"email": "other3@example.com", "password": "StrongPassword123!"},
+        )
+    ).json()["access_token"]
+    assert (
+        await client.post(
+            "/api/v1/notes/ingest/file",
+            data={"vault_id": vault_id},
+            files={"file": ("bad.exe", b"MZ", "application/octet-stream")},
+            headers={"Authorization": f"Bearer {other_tok}"},
+        )
+    ).status_code == 404
+
+    # 6. Deleting vault wipes all vectors immediately
+    assert (await client.delete(f"/api/v1/vaults/{vault_id}", headers=headers)).status_code == 204
+    assert isolated_vector_store.count(vault_id) == 0

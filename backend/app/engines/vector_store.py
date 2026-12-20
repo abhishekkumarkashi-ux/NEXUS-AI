@@ -48,6 +48,12 @@ class VectorStore(Protocol):
 
     def delete_by_note(self, vault_id: str, note_id: str) -> int: ...
 
+    def delete_vault(self, vault_id: str) -> None: ...
+
+    def update_note_payload(
+        self, vault_id: str, note_id: str, updates: dict[str, Any]
+    ) -> int: ...
+
     def get_vector(self, vault_id: str, vector_id: str) -> list[float] | None: ...
 
     def count(self, vault_id: str) -> int: ...
@@ -150,6 +156,26 @@ class LocalVectorStore:
         if to_delete:
             self._save(vault_id)
         return len(to_delete)
+
+    def delete_vault(self, vault_id: str) -> None:
+        self._cache.pop(vault_id, None)
+        if self._storage_dir is not None:
+            path = self._vault_file(vault_id)
+            if path.exists():
+                path.unlink()
+
+    def update_note_payload(
+        self, vault_id: str, note_id: str, updates: dict[str, Any]
+    ) -> int:
+        store = self._load(vault_id)
+        updated = 0
+        for rec in store.values():
+            if rec.note_id == note_id:
+                rec.payload.update(updates)
+                updated += 1
+        if updated:
+            self._save(vault_id)
+        return updated
 
     def get_vector(self, vault_id: str, vector_id: str) -> list[float] | None:
         rec = self._load(vault_id).get(vector_id)

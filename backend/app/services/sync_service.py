@@ -224,7 +224,9 @@ async def process_sync_event(
         existing.word_count = count_words(content)
         existing.status = "active"
         existing.file_mtime = event.file_mtime
-        existing.last_indexed_at = now
+        # Clear last_indexed_at & stale vectors so ingestion re-embeds updated content
+        existing.last_indexed_at = None
+        get_vector_store().delete_by_note(vault_id, existing.id)
         next_ver = await _next_version_number(db, existing.id)
         db.add(
             NoteVersion(
@@ -289,7 +291,11 @@ async def process_sync_event(
 
         note.relative_path = safe_path
         note.title = _derive_title(safe_path, event.title)
-        note.last_indexed_at = utc_now()
+        get_vector_store().update_note_payload(
+            vault_id,
+            note.id,
+            {"relative_path": note.relative_path, "title": note.title},
+        )
         target_vault.last_synced_at = utc_now()
         ver = await _latest_version_number(db, note.id)
         await record_audit(

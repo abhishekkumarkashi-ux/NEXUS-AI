@@ -334,13 +334,21 @@ async def ingest_file(
     folder: str = "Imports",
     force_reindex: bool = False,
 ) -> IngestionResultResponse:
+    # Verify ownership and path safety BEFORE parsing untrusted bytes
+    await get_user_vault_or_404(db, vault_id, user)
     if len(raw_bytes) > MAX_UPLOAD_BYTES:
         raise BadRequestError("Uploaded file exceeds the 20 MB limit")
     if len(raw_bytes) == 0:
         raise BadRequestError("Uploaded file is empty")
 
-    extracted = extract_from_bytes(filename, raw_bytes)
-    rel_path = f"{folder.strip('/')}/{filename}" if folder.strip("/") else filename
+    safe_folder = validate_relative_path(folder) if folder.strip() else ""
+    safe_filename = validate_relative_path(filename)
+    rel_path = f"{safe_folder}/{safe_filename}" if safe_folder else safe_filename
+    rel_path = validate_relative_path(rel_path)
+
+    extracted = extract_from_bytes(safe_filename, raw_bytes)
+    if not extracted.content.strip():
+        raise BadRequestError(f"No extractable text found in '{safe_filename}'")
     return await _upsert_and_index_note(
         db,
         user=user,

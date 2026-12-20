@@ -44,7 +44,8 @@ async def ingest_file(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> IngestionResultResponse:
-    raw = await file.read()
+    # Bound read size to prevent unbounded memory consumption on oversized uploads
+    raw = await file.read(ingestion_service.MAX_UPLOAD_BYTES + 1)
     filename = file.filename or "uploaded.txt"
     return await ingestion_service.ingest_file(
         db,

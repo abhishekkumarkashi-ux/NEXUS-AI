@@ -96,6 +96,7 @@ async def delete_vault(db: AsyncSession, vault: Vault, user: User) -> None:
     vault_id = vault.id
     await db.delete(vault)
     await db.flush()
+    get_vector_store().delete_vault(vault_id)
     await record_audit(
         db,
         action="vault.delete",
@@ -220,6 +221,9 @@ async def update_note(
             note.content = content
             note.content_hash = new_hash
             note.word_count = count_words(content)
+            # Invalidate indexed timestamp & stale vectors so next index_note re-embeds
+            note.last_indexed_at = None
+            get_vector_store().delete_by_note(note.vault_id, note.id)
             max_ver_result = await db.execute(
                 select(func.max(NoteVersion.version_number)).where(NoteVersion.note_id == note.id)
             )
