@@ -1,0 +1,20 @@
+{
+  "name": "nexus-ai-obsidian-plugin",
+  "version": "0.1.0",
+  "description": "Native Obsidian integration for NEXUS AI — Adaptive Personal Knowledge Operating System",
+  "main": "main.js",
+  "scripts": {
+    "build": "node esbuild.config.mjs production",
+    "dev": "node esbuild.config.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "obsidian": "^1.7.2",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.4",
+    "@types/node": "^22.9.0"
+  }
+}

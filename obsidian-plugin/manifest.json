@@ -1,0 +1,9 @@
+{
+  "id": "nexus-ai",
+  "name": "NEXUS AI",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Connect your Obsidian vault to NEXUS AI — Adaptive Personal Knowledge Operating System.",
+  "author": "NEXUS AI",
+  "isDesktopOnly": false
+}

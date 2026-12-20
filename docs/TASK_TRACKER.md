@@ -12,8 +12,8 @@ Statuses: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `TESTING` | `COMPLETED`
 | P1-01 | 1 | Implement SQLAlchemy ORM (17 entities) + Alembic | P0-05 | COMPLETED | Migrations upgrade/downgrade cleanly |
 | P1-02 | 1 | Implement JWT auth, password hashing, RBAC helpers | P1-01 | COMPLETED | Auth tests pass, unauth rejected 401 |
 | P1-03 | 1 | Implement Vault/Note/Project/Task CRUD APIs | P1-02 | COMPLETED | CRUD integration tests pass |
-| P2-01 | 2 | Build native Obsidian plugin (TypeScript) | P1-03 | NOT_STARTED | `npm run build` produces `main.js` |
-| P2-02 | 2 | Implement incremental sync & vault listeners | P2-01 | NOT_STARTED | Create/modify/rename/delete sync tests |
+| P2-01 | 2 | Build native Obsidian plugin (TypeScript) | P1-03 | COMPLETED | `npm run build` produces `main.js` |
+| P2-02 | 2 | Implement incremental sync & vault listeners | P2-01 | COMPLETED | Create/modify/rename/delete sync tests |
 | P3-01 | 3 | Implement multi-format ingestion pipeline | P1-03 | NOT_STARTED | MD/TXT/PDF/DOCX/CSV/code extract & chunk |
 | P3-02 | 3 | Implement embedding providers & Qdrant store | P3-01 | NOT_STARTED | Dedup, hashing, reindex & retry tested |
 | P4-01 | 4 | Implement hybrid retrieval (vector + BM25 + RRF) | P3-02 | NOT_STARTED | Hybrid search & metadata filters pass |
