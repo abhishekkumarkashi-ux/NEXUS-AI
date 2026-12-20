@@ -4,6 +4,19 @@ This file records every feature, fix, audit resolution, file addition, and verif
 
 ---
 
+## Phase 6 — Knowledge Graph Engine
+- **Status**: COMPLETED
+- **Verification**: `33 passed in 24.00s` (`pytest`), `All checks passed!` (`ruff`).
+- **Added**:
+  - `backend/app/engines/graph.py`: Entity normalization & alias deduplication, deterministic evidence-backed extractor across 7 entity types (`concept`, `person`, `technology`, `project`, `organization`, `event`, `topic`) and 9 typed relationships (`RELATED_TO`, `PART_OF`, `USES`, `DEPENDS_ON`, `IMPLEMENTS`, `LEARNED_FROM`, `CONTRADICTS`, `EXTENDS`, `APPLIED_TO`), calibrated `suggested` vs `verified` status, NetworkX `MultiDiGraph` builder, ego-graph traversal, shortest path discovery, and disconnected entity detection.
+  - `backend/app/schemas/graph.py`, `backend/app/services/graph_service.py`, `backend/app/api/v1/graph.py`: Incremental extraction (single-note & vault-wide), relationship status curation, subgraph, shortest path, related-note discovery with shared entity evidence, disconnected entities, and full audit logging.
+  - `backend/tests/test_phase6_graph.py`: 2 unit/integration tests covering normalization, typed evidence edges, dedup, incremental extraction, related notes, subgraph/path traversal, rejecting edges, and cross-user isolation.
+- **Modified**:
+  - `backend/app/api/v1/router.py`: Mounted `graph` router.
+  - `docs/TASK_TRACKER.md`, `docs/DEVELOPMENT_ROADMAP.md`: Marked Phase 6 `COMPLETED`.
+
+---
+
 ## Phase 4 & Phase 5 Audit Fixes
 - **Status**: COMPLETED
 - **Verification**: `31 passed in 22.88s` (`pytest`), `All checks passed!` (`ruff`).

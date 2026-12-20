@@ -20,7 +20,7 @@ Statuses: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `TESTING` | `COMPLETED`
 | P4-02 | 4 | Implement RAG Q&A with verified citations | P4-01 | COMPLETED | Citations resolve to existing notes |
 | P5-01 | 5 | Implement Adaptive Memory Engine (4 categories) | P3-01 | COMPLETED | Extract, score, reinforce, decay, review |
 | P5-02 | 5 | Implement memory conflict detection & versioning | P5-01 | COMPLETED | Conflicts flagged, history preserved |
-| P6-01 | 6 | Implement Knowledge Graph Engine (NetworkX) | P3-01 | NOT_STARTED | Entities, dedup, typed edges w/ evidence |
+| P6-01 | 6 | Implement Knowledge Graph Engine (NetworkX) | P3-01 | COMPLETED | Entities, dedup, typed edges w/ evidence |
 | P7-01 | 7 | Implement Advanced Intelligence features | P5-02, P6-01 | NOT_STARTED | Gaps, contradictions, consolidation, reuse |
 | P8-01 | 8 | Implement 6 controlled agents + approval queue | P4-02, P5-02, P6-01 | NOT_STARTED | Real runs persisted, approvals enforced |
 | P9-01 | 9 | Build React + Vite + Tailwind web dashboard | P8-01 | NOT_STARTED | All 8 pages build & hit real APIs |
