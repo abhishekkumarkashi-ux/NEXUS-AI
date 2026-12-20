@@ -5,7 +5,7 @@ Development proceeds strictly phase by phase. Each phase must satisfy its accept
 | Phase | Name | Key Deliverables | Status |
 |---|---|---|---|
 | 0 | Project Discovery & Foundation | Repo inspection, docs (8 files), `.gitignore`, `.env.example`, backend scaffold, health API, test runner | COMPLETED |
-| 1 | Backend Foundation | SQLAlchemy ORM (17 entities), Alembic migrations, JWT auth, CRUD APIs, logging, error handling | NOT_STARTED |
+| 1 | Backend Foundation | SQLAlchemy ORM (17 entities), Alembic migrations, JWT auth, CRUD APIs, logging, error handling | COMPLETED |
 | 2 | Obsidian Integration | Native TS plugin, vault listeners, incremental sync, commands, sidebar, suggestions | NOT_STARTED |
 | 3 | Intelligent Knowledge Ingestion | Multi-format extraction (MD/TXT/PDF/DOCX/CSV/code), heading-aware chunking, hashing, dedup, embeddings | NOT_STARTED |
 | 4 | Hybrid RAG Intelligence | Vector + keyword (BM25/FTS) search, RRF fusion, reranking, query expansion, strict citations | NOT_STARTED |

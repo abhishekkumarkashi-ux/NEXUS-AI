@@ -1,13 +1,10 @@
 import pytest
-from app.main import app
-from httpx import ASGITransport, AsyncClient
+from httpx import AsyncClient
 
 
 @pytest.mark.asyncio
-async def test_health_endpoint() -> None:
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.get("/health")
+async def test_health_endpoint(client: AsyncClient) -> None:
+    response = await client.get("/health")
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "ok"
@@ -15,11 +12,10 @@ async def test_health_endpoint() -> None:
 
 
 @pytest.mark.asyncio
-async def test_health_ready_endpoint() -> None:
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.get("/health/ready")
+async def test_health_ready_endpoint(client: AsyncClient) -> None:
+    response = await client.get("/health/ready")
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "ready"
+    assert data["database"] == "connected"
     assert data["privacy_mode"] == "local_only"

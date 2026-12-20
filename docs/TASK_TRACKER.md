@@ -9,9 +9,9 @@ Statuses: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `TESTING` | `COMPLETED`
 | P0-03 | 0 | Create 8 Phase 0 architecture & planning docs | P0-02 | COMPLETED | All 8 markdown files exist in `docs/` |
 | P0-04 | 0 | Scaffold backend config, logging, FastAPI health API | P0-02 | COMPLETED | `/health` and `/health/ready` return 200 |
 | P0-05 | 0 | Install backend deps and run initial pytest | P0-04 | COMPLETED | `pytest` passes with 0 failures |
-| P1-01 | 1 | Implement SQLAlchemy ORM (17 entities) + Alembic | P0-05 | NOT_STARTED | Migrations upgrade/downgrade cleanly |
-| P1-02 | 1 | Implement JWT auth, password hashing, RBAC helpers | P1-01 | NOT_STARTED | Auth tests pass, unauth rejected 401 |
-| P1-03 | 1 | Implement Vault/Note/Project/Task CRUD APIs | P1-02 | NOT_STARTED | CRUD integration tests pass |
+| P1-01 | 1 | Implement SQLAlchemy ORM (17 entities) + Alembic | P0-05 | COMPLETED | Migrations upgrade/downgrade cleanly |
+| P1-02 | 1 | Implement JWT auth, password hashing, RBAC helpers | P1-01 | COMPLETED | Auth tests pass, unauth rejected 401 |
+| P1-03 | 1 | Implement Vault/Note/Project/Task CRUD APIs | P1-02 | COMPLETED | CRUD integration tests pass |
 | P2-01 | 2 | Build native Obsidian plugin (TypeScript) | P1-03 | NOT_STARTED | `npm run build` produces `main.js` |
 | P2-02 | 2 | Implement incremental sync & vault listeners | P2-01 | NOT_STARTED | Create/modify/rename/delete sync tests |
 | P3-01 | 3 | Implement multi-format ingestion pipeline | P1-03 | NOT_STARTED | MD/TXT/PDF/DOCX/CSV/code extract & chunk |
