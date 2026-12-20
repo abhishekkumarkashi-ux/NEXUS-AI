@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+.eggs/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Local Data & Databases
+data/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+qdrant_storage/
+backups/
+
+# Node / TypeScript
+node_modules/
+dashboard/dist/
+obsidian-plugin/main.js
+obsidian-plugin/data.json
+obsidian-plugin/npm-debug.log*
+*.tsbuildinfo
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+
+# Obsidian test vault cache
+.obsidian/workspace*.json
+.obsidian/cache
