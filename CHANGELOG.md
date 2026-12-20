@@ -1,0 +1,120 @@
+# NEXUS AI — Phase Change Log
+
+This file records every feature, fix, audit resolution, file addition, and verification result across every development phase. Update this file at the end of every phase.
+
+---
+
+## Phase 5 — Adaptive Memory Intelligence Engine
+- **Status**: COMPLETED
+- **Verification**: `29 passed in 19.37s` (`pytest`), `All checks passed!` (`ruff`).
+- **Fixed during Phase 5 testing**:
+  - `backend/app/services/memory_service.py`: Fixed async `MissingGreenlet` in `get_memory_detail()` by explicitly constructing `MemoryDetailResponse` from `MemoryResponse.model_validate(mem).model_dump()`; ensured pinned memories in `conflicted` status remain protected/counted in `run_decay_and_review_sweep()` without altering conflict status.
+- **Added**:
+  - `backend/app/engines/memory.py`: 4 memory categories (`semantic`, `episodic`, `procedural`, `project`), configurable `MemoryScoreWeights`, exponential recency decay with pinned protection, saturating log access-frequency score, interpretable `score_breakdown`, deterministic structured memory extractor, polarity & numeric conflict detector, and overlapping-memory consolidation pair finder.
+  - `backend/app/schemas/memory.py`: Pydantic request/response schemas for memories, provenance sources, reviews, extractions, sweeps, and resolution actions.
+  - `backend/app/services/memory_service.py`: CRUD, note extraction with duplicate suppression, provenance links (`MemorySource`), conflict flagging (`MemoryReview`), reinforcement, non-destructive versioning (`superseded` + `superseded_by_id` + copied provenance), non-destructive decay/review sweep, review resolution (`keep_active`/`archive`), history traversal, and full `AuditLog` tracking.
+  - `backend/app/api/v1/memories.py`: REST endpoints under `/api/v1/memories` (`GET/POST`, `/extract/{note_id}`, `/sweep/{vault_id}`, `/reviews/pending`, `/reviews/{id}/resolve`, `/{id}`, `/{id}/history`, `PATCH /{id}`, `/{id}/reinforce`).
+  - `backend/tests/test_phase5_memory.py`: Unit and integration tests covering scoring/decay, conflict detection, 4-category extraction, provenance, reinforcement, versioning history, sweep pinned protection, and review resolution.
+- **Modified**:
+  - `backend/app/api/v1/router.py`: Mounted `memories` router.
+  - `docs/TASK_TRACKER.md`, `docs/DEVELOPMENT_ROADMAP.md`: Marked Phase 5 `COMPLETED`.
+  - `CHANGELOG.md`: Created cumulative phase change log.
+
+---
+
+## Phase 4 — Hybrid RAG Intelligence
+- **Status**: COMPLETED
+- **Commit**: `7703ad3`
+- **Verification**: `25 passed in 17.68s` (`pytest`), `All checks passed!` (`ruff`).
+- **Added**:
+  - `backend/app/providers/llm.py`: `OllamaLLMProvider`, `OpenAICompatibleLLMProvider`, `GeminiLLMProvider` (with `local_only` privacy gating), and deterministic `ExtractiveLocalLLMProvider` fallback citing `[S#]` inline.
+  - `backend/app/engines/retrieval.py`: Query rewriting/expansion (stopwords, exact phrases, morphological variants, follow-up history), vector + `BM25Okapi` keyword search, Reciprocal Rank Fusion (`RRF k=60`), interpretable linear reranker, and adjacent-chunk context expansion.
+  - `backend/app/schemas/rag.py`, `backend/app/services/rag_service.py`, `backend/app/api/v1/rag.py`: `POST /api/v1/search`, conversation CRUD, `POST /api/v1/chat/conversations/{id}/ask` with DB-verified citations, explicit `sufficient_evidence` flag, separated facts vs suggestions, and persisted message history.
+  - `backend/tests/test_phase4_rag.py`: 4 tests covering privacy gates, extractive citations, hybrid/vector/keyword modes, case-insensitive tag filtering, deleted-note exclusion, citations, follow-up context, insufficient-evidence refusal, and cross-user isolation.
+- **Fixed**:
+  - `backend/app/engines/vector_store.py`: Made tag metadata filtering case-insensitive to match SQL/BM25 filtering.
+- **Modified**:
+  - `backend/app/api/v1/router.py`: Mounted `rag` router.
+
+---
+
+## Phase 3 Audit Fixes
+- **Status**: COMPLETED
+- **Commit**: `c18d7e9`
+- **Verification**: `21 passed in 10.88s` (`pytest`), `All checks passed!` (`ruff`), plugin `typecheck` (0 errors) & `vitest` (`7/7`).
+- **Fixed**:
+  - `backend/app/api/v1/ingestion.py`: Bounded upload read to `MAX_UPLOAD_BYTES + 1` to prevent unbounded RAM usage before size validation.
+  - `backend/app/engines/vector_store.py`: Added `delete_vault()` and `update_note_payload()` to `VectorStore` / `LocalVectorStore`.
+  - `backend/app/services/workspace_service.py`: Wipe vault vectors on `delete_vault()`; invalidate `last_indexed_at` and delete stale vectors on note content update.
+  - `backend/app/services/sync_service.py`: Invalidate `last_indexed_at` & stale vectors on `modify`; update vector payload `relative_path` & `title` on `rename`.
+  - `backend/app/services/ingestion_service.py`: Verify vault ownership and path safety before parsing untrusted upload bytes; reject empty extracted text with `400`.
+  - `backend/tests/test_phase3_ingestion.py`: Added regression test `test_phase3_audit_regressions_stale_index_rename_and_vault_delete`.
+
+---
+
+## Phase 3 — Intelligent Knowledge Ingestion
+- **Status**: COMPLETED
+- **Commit**: `c8889aa`
+- **Verification**: `20 passed in 11.12s` (`pytest`), `All checks passed!` (`ruff`). Pushed repository to GitHub `origin/main`.
+- **Added**:
+  - `backend/app/providers/base.py`: `EmbeddingProvider` and `LLMProvider` Protocols.
+  - `backend/app/providers/embedding.py`: `LocalHashEmbeddingProvider`, `OllamaEmbeddingProvider`, `OpenAICompatibleEmbeddingProvider` (privacy-gated), and optional `SentenceTransformersEmbeddingProvider`.
+  - `backend/app/engines/vector_store.py`: Persistent cosine-similarity `LocalVectorStore` (atomic JSON persistence + in-memory test mode).
+  - `backend/app/engines/extractors.py`: Extractors for `.md`, `.markdown`, `.txt`, `.pdf`, `.docx`, `.csv`, 19 code extensions, normalization, and error handling.
+  - `backend/app/engines/chunking.py`: Heading-aware and token-aware chunker with overlap and SHA-256 chunk hashes.
+  - `backend/app/schemas/ingestion.py`, `backend/app/services/ingestion_service.py`, `backend/app/api/v1/ingestion.py`: Text/file ingest, chunk inspection, single-note and vault-wide incremental reindexing, chunk embedding deduplication/reuse, and exponential retry with error recovery.
+  - `backend/tests/test_phase3_ingestion.py`: 5 test cases covering chunking, extraction, similarity/privacy gate, dedup/incremental/delete, and retry recovery.
+- **Modified**:
+  - `backend/app/services/workspace_service.py`, `backend/app/services/sync_service.py`: Remove vectors on soft-delete.
+  - `backend/tests/conftest.py`: Added autouse isolated in-memory vector store fixture.
+
+---
+
+## Phase 2 — Obsidian Integration
+- **Status**: COMPLETED
+- **Commit**: `1fedd1b`
+- **Verification**: `15 passed in 7.28s` (`pytest`), `All checks passed!` (`ruff`), plugin `tsc --noEmit` (0 errors), `vitest` (`7/7`), `esbuild` produced `obsidian-plugin/main.js` (`23,955` bytes).
+- **Added**:
+  - Backend sync API (`backend/app/schemas/sync.py`, `backend/app/services/sync_service.py`, `backend/app/api/v1/sync.py`): `POST /sync/event`, `POST /sync/batch`, `GET /sync/status`, `GET /suggestions`, YAML frontmatter/tag/wikilink parser, `event_id` deduplication, savepoint batch isolation, rename preserving `note_id` & version history, soft-delete.
+  - Native Obsidian TypeScript plugin (`obsidian-plugin/`): `manifest.json`, `package.json`, `tsconfig.json`, `esbuild.config.mjs`, `styles.css`, `src/types.ts`, `src/markdown.ts`, `src/syncQueue.ts` (causal-order-preserving offline retry queue), `src/apiClient.ts`, `src/settings.ts`, `src/sidebarView.ts`, `src/main.ts`, `tests/plugin.test.ts`.
+  - `backend/tests/test_phase2_sync.py`: 3 backend sync & suggestions tests.
+
+---
+
+## Phase 1 Audit Fixes
+- **Status**: COMPLETED
+- **Commit**: `6d41986`
+- **Verification**: `12 passed in 5.68s` (`pytest`), `All checks passed!` (`ruff`), Alembic round-trip on clean temp DB (`upgrade head` → `downgrade base` → `upgrade head`).
+- **Fixed**:
+  - Cross-tenant and cross-vault FK injection prevention on task `project_id` and `source_note_id` (both create & update).
+  - Refactored `projects.py` and `tasks.py` to thin routers delegating all ORM logic to `workspace_service.py`.
+  - Hardened `validate_relative_path()` (blocks `\x00`, Windows drive letters, empty paths, `..`).
+  - Blocked startup in `APP_ENV=production` with default dev `SECRET_KEY`.
+  - Added strict `Literal` enum validation, null guards on updates, UTF-8 72-byte bcrypt password validation, clean `409` `IntegrityError` handler, `503` readiness error handling, expanded audit logging, and `GET /api/v1/notes/{note_id}/versions`.
+  - Added `backend/tests/test_phase1_audit.py` (7 regression tests).
+
+---
+
+## Phase 1 — Backend Foundation
+- **Status**: COMPLETED
+- **Commit**: `0c0760f`
+- **Verification**: `5 passed in 2.28s` (`pytest`), `All checks passed!` (`ruff`), Alembic initial migration round-trip passed.
+- **Added**:
+  - Async SQLAlchemy engine & session (`backend/app/db/base.py`, `backend/app/db/session.py`) with SQLite `PRAGMA foreign_keys=ON` and WAL mode.
+  - 17 ORM models (`users`, `vaults`, `notes`, `note_versions`, `chunks`, `memories`, `memory_sources`, `entities`, `relationships`, `projects`, `conversations`, `messages`, `agent_runs`, `agent_actions`, `tasks`, `memory_reviews`, `audit_logs`).
+  - Alembic setup (`alembic.ini`, `backend/alembic/env.py`, `script.py.mako`, `9d1e1ddcdf23_initial_schema_17_core_tables.py`).
+  - JWT auth (`bcrypt` + `python-jose`), `get_current_user`, audit logging (`backend/app/core/security.py`, `backend/app/api/deps.py`, `backend/app/services/auth_service.py`).
+  - CRUD APIs (`/api/v1/auth`, `/vaults`, `/notes`, `/projects`, `/tasks`) and `/health/ready` DB ping.
+  - Tests (`backend/tests/conftest.py`, `backend/tests/test_phase1_api.py`).
+
+---
+
+## Phase 0 — Project Discovery & Engineering Foundation
+- **Status**: COMPLETED
+- **Commit**: `7acb195`
+- **Verification**: `uv venv --python 3.12` + editable install (57 packages), `2 passed in 2.25s` (`pytest`), `All checks passed!` (`ruff`).
+- **Added**:
+  - Isolated Git repo inside `NEXUS-AI/` and multi-component folder layout.
+  - `.gitignore`, `.env.example`, `pyproject.toml`.
+  - 8 planning/architecture docs: `PROJECT_OVERVIEW.md`, `ARCHITECTURE.md`, `DEVELOPMENT_ROADMAP.md`, `REQUIREMENTS.md`, `DATABASE_DESIGN.md`, `API_DESIGN.md`, `TECHNICAL_DECISIONS.md`, `TASK_TRACKER.md`.
+  - FastAPI foundation (`backend/app/core/config.py`, `logging.py`, `exceptions.py`, `backend/app/main.py`, `backend/tests/test_health.py`).
