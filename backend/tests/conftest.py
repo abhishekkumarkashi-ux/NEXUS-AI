@@ -2,6 +2,7 @@ from collections.abc import AsyncGenerator
 
 import pytest
 import pytest_asyncio
+from app.core.middleware import reset_rate_limiter, set_rate_limit_override
 from app.db.base import Base
 from app.db.session import get_db
 from app.engines.vector_store import LocalVectorStore, set_vector_store_override
@@ -14,10 +15,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 @pytest_asyncio.fixture(autouse=True)
 async def isolated_vector_store() -> AsyncGenerator[LocalVectorStore, None]:
+    reset_rate_limiter()
+    set_rate_limit_override(None)
     store = LocalVectorStore(storage_dir=None)
     set_vector_store_override(store)
     yield store
     set_vector_store_override(None)
+    reset_rate_limiter()
+    set_rate_limit_override(None)
 
 
 @pytest_asyncio.fixture()

@@ -4,6 +4,22 @@ This file records every feature, fix, audit resolution, file addition, and verif
 
 ---
 
+## Phase 10 — Security, Privacy & Reliability
+- **Status**: COMPLETED
+- **Verification**: `43 passed in 31.07s` (`pytest`), `All checks passed!` (`ruff`).
+- **Added**:
+  - `backend/app/core/middleware.py`: `SecurityHeadersMiddleware` (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control: no-store` on `/api/*`), sliding-window `RateLimitMiddleware` (`429` + `Retry-After`, health/docs exempt), and `redact_sensitive_value()`.
+  - `backend/app/services/admin_service.py`, `backend/app/api/v1/admin.py`: User-scoped `GET /api/v1/admin/audit-logs`, full vault JSON `POST /export/{vault_id}`, SQLite online `backup()` / list / path-validated `restore` APIs, and full `DELETE /account` wiping SQL data and vector stores.
+  - `backend/tests/test_phase10_security.py`: 4 tests covering log secret/bearer redaction, SQLite backup/restore round-trip & traversal blocking, security headers & `429` rate limiting, export/audit isolation, and full account deletion.
+- **Modified**:
+  - `backend/app/core/logging.py`: Wired automatic secret & bearer-token redaction into `StructuredJsonFormatter`.
+  - `backend/app/main.py`: Registered `SecurityHeadersMiddleware` and `RateLimitMiddleware`.
+  - `backend/app/api/v1/router.py`: Mounted `admin` router.
+  - `backend/tests/conftest.py`: Reset rate limiter state between tests.
+  - `docs/TASK_TRACKER.md`, `docs/DEVELOPMENT_ROADMAP.md`: Marked Phase 10 `COMPLETED`.
+
+---
+
 ## Phase 8 & Phase 9 Audit Fixes
 - **Status**: COMPLETED
 - **Verification**:

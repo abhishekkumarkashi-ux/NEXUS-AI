@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.v1 import (
+    admin,
     agents,
     auth,
     graph,
@@ -19,6 +20,7 @@ from app.api.v1 import (
 api_router = APIRouter()
 api_router.include_router(auth.router)
 api_router.include_router(system.router)
+api_router.include_router(admin.router)
 api_router.include_router(vaults.router)
 api_router.include_router(sync.router)
 api_router.include_router(ingestion.router)

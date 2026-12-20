@@ -4,21 +4,23 @@ import sys
 from datetime import UTC, datetime
 from typing import Any
 
+from app.core.middleware import redact_sensitive_value
+
 
 class StructuredJsonFormatter(logging.Formatter):
-    """Lightweight structured JSON log formatter without external dependencies."""
+    """Structured JSON log formatter with automatic secret/token redaction."""
 
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, Any] = {
             "timestamp": datetime.now(UTC).isoformat(),
             "level": record.levelname,
             "logger": record.name,
-            "message": record.getMessage(),
+            "message": str(redact_sensitive_value(record.getMessage())),
         }
         if record.exc_info:
-            payload["exception"] = self.formatException(record.exc_info)
+            payload["exception"] = str(redact_sensitive_value(self.formatException(record.exc_info)))
         if hasattr(record, "extra_data") and isinstance(record.extra_data, dict):
-            payload["data"] = record.extra_data
+            payload["data"] = redact_sensitive_value(record.extra_data)
         return json.dumps(payload, default=str)
 
 
