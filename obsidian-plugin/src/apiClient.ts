@@ -1,5 +1,6 @@
 import type {
   NexusPluginSettings,
+  PendingArchiveItem,
   SidebarSuggestionItem,
   SyncBatchResponse,
   SyncEventPayload,
@@ -183,5 +184,25 @@ export class NexusApiClient {
     return this.requestJson("POST", `/api/v1/agents/approvals/${encodeURIComponent(actionId)}`, {
       decision,
     });
+  }
+
+  async getPendingArchives(limit = 20): Promise<PendingArchiveItem[]> {
+    const vaultId = this.getSettings().vaultId.trim();
+    if (!vaultId) {
+      throw new NexusApiError("Vault ID is not configured in NEXUS AI settings", 400);
+    }
+    return this.requestJson<PendingArchiveItem[]>(
+      "GET",
+      `/api/v1/chat-archive/pending?vault_id=${encodeURIComponent(vaultId)}&limit=${limit}`
+    );
+  }
+
+  async ackArchiveDelivery(payload: {
+    id: string;
+    status: "written" | "failed";
+    vault_relative_path?: string;
+    error_message?: string;
+  }): Promise<{ id: string; delivery_status: string }> {
+    return this.requestJson("POST", "/api/v1/chat-archive/ack", payload);
   }
 }

@@ -269,3 +269,67 @@ export interface TaskItem {
   status: string;
   priority: string;
 }
+
+export interface ChatArchiveItem {
+  id: string;
+  vault_id: string;
+  archive_id: string;
+  platform: "chatgpt" | "gemini" | "claude" | "copilot";
+  title: string;
+  source_url: string | null;
+  source_conversation_id: string | null;
+  content_fingerprint: string;
+  revision: number;
+  capture_status: "complete" | "streaming" | "incomplete" | "partial";
+  delivery_status: "pending" | "delivered" | "acknowledged" | "failed" | "deleted";
+  message_count: number;
+  attachment_count: number;
+  vault_relative_path: string | null;
+  captured_at: string;
+  source_updated_at: string;
+  acknowledged_at: string | null;
+  attempts: number;
+  max_attempts: number;
+  last_error: string | null;
+}
+
+export interface ChatArchiveStatus {
+  vault_id: string;
+  total: number;
+  pending: number;
+  delivered: number;
+  acknowledged: number;
+  failed: number;
+  incomplete_captures: number;
+  by_platform: Record<string, number>;
+  items: ChatArchiveItem[];
+}
+
+export interface ImportPreviewItem {
+  archive_id: string;
+  platform: string;
+  title: string;
+  message_count: number;
+  source_conversation_id: string | null;
+  capture_status: string;
+  already_archived: boolean;
+}
+
+export interface ImportExportResult {
+  committed: boolean;
+  total_parsed: number;
+  queued: number;
+  updated: number;
+  unchanged: number;
+  errors: string[];
+  items: ImportPreviewItem[];
+}
+
+export interface ArchiveContentHit {
+  chunk_id: string;
+  note_id: string;
+  relative_path: string;
+  title: string;
+  content: string;
+  rerank_score: number;
+}

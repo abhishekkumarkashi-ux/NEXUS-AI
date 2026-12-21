@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Activity,
+  Archive,
   Bot,
   Brain,
   FolderKanban,
@@ -14,6 +15,7 @@ import {
 import { api, getStoredToken, setStoredToken, setUnauthorizedHandler } from "./api";
 import { AgentsPage } from "./pages/AgentsPage";
 import { AssistantPage } from "./pages/AssistantPage";
+import { ChatArchivePage } from "./pages/ChatArchivePage";
 import { GraphPage } from "./pages/GraphPage";
 import { HealthPage } from "./pages/HealthPage";
 import { MemoryPage } from "./pages/MemoryPage";
@@ -25,6 +27,7 @@ import type { User, Vault } from "./types";
 type PageKey =
   | "overview"
   | "assistant"
+  | "archive"
   | "memory"
   | "graph"
   | "agents"
@@ -34,7 +37,8 @@ type PageKey =
 
 const NAV_ITEMS: { key: PageKey; label: string; icon: typeof LayoutDashboard }[] = [
   { key: "overview", label: "Overview", icon: LayoutDashboard },
-  { key: "assistant", label: "AI Assistant", icon: MessageSquare },
+  { key: "assistant", label: "Knowledge Assistant", icon: MessageSquare },
+  { key: "archive", label: "Chat Archive", icon: Archive },
   { key: "memory", label: "Memory Explorer", icon: Brain },
   { key: "graph", label: "Knowledge Graph", icon: Network },
   { key: "agents", label: "Agent Center", icon: Bot },
@@ -307,6 +311,8 @@ export default function App() {
           <OverviewPage vaultId={vaultId} />
         ) : page === "assistant" ? (
           <AssistantPage vaultId={vaultId} />
+        ) : page === "archive" ? (
+          <ChatArchivePage vaultId={vaultId} />
         ) : page === "memory" ? (
           <MemoryPage vaultId={vaultId} />
         ) : page === "graph" ? (

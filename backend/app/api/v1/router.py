@@ -16,6 +16,7 @@ from app.api.v1 import (
     tasks,
     vaults,
 )
+from app.chat_archive import routes as chat_archive
 
 api_router = APIRouter()
 api_router.include_router(auth.router)
@@ -25,6 +26,7 @@ api_router.include_router(vaults.router)
 api_router.include_router(sync.router)
 api_router.include_router(ingestion.router)
 api_router.include_router(rag.router)
+api_router.include_router(chat_archive.router)
 api_router.include_router(memories.router)
 api_router.include_router(graph.router)
 api_router.include_router(intelligence.router)

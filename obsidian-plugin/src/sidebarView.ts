@@ -124,6 +124,12 @@ export class NexusSidebarView extends ItemView {
       await this.render();
     };
 
+    const archiveBtn = actions.createEl("button", { text: "Pull Archives" });
+    archiveBtn.onclick = async () => {
+      await this.plugin.pullPendingArchives(false);
+      await this.render();
+    };
+
     // Ask AI Chat Box
     container.createEl("h5", { text: "Ask Your Vault" });
     const chatRow = container.createDiv({ cls: "nexus-actions" });

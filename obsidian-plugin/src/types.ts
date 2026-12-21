@@ -65,6 +65,8 @@ export interface NexusPluginSettings {
   autoSync: boolean;
   debounceMs: number;
   excludedFolders: string[];
+  chatArchiveFolder: string;
+  autoPullArchives: boolean;
 }
 
 export const DEFAULT_SETTINGS: NexusPluginSettings = {
@@ -74,7 +76,56 @@ export const DEFAULT_SETTINGS: NexusPluginSettings = {
   autoSync: true,
   debounceMs: 1200,
   excludedFolders: [".obsidian", ".trash", ".git"],
+  chatArchiveFolder: "NEXUS AI/Chat Archive",
+  autoPullArchives: true,
 };
+
+export interface PendingArchiveBlock {
+  type: "text" | "code" | "image_ref" | "file_ref" | "unsupported";
+  text: string;
+  language: string;
+  reference_url?: string | null;
+  label?: string | null;
+}
+
+export interface PendingArchiveMessage {
+  message_id: string;
+  role: string;
+  sequence: number;
+  timestamp?: string | null;
+  blocks: PendingArchiveBlock[];
+}
+
+export interface PendingArchiveAttachment {
+  attachment_id: string;
+  kind: string;
+  filename: string;
+  reference_url?: string | null;
+  archived: boolean;
+  reason?: string | null;
+}
+
+export interface PendingArchiveItem {
+  id: string;
+  vault_id: string;
+  archive_id: string;
+  platform: string;
+  platform_folder: string;
+  title: string;
+  source_url: string | null;
+  source_conversation_id: string | null;
+  revision: number;
+  capture_status: string;
+  message_count: number;
+  attempts: number;
+  captured_at: string;
+  updated_at: string;
+  payload: {
+    platform_display_name?: string;
+    messages: PendingArchiveMessage[];
+    attachments?: PendingArchiveAttachment[];
+  };
+}
 
 export interface QueuedSyncItem {
   event: SyncEventPayload;

@@ -2,12 +2,15 @@ import type {
   AgentAction,
   AgentDescriptor,
   AgentRun,
+  ArchiveContentHit,
   AskResponse,
+  ChatArchiveStatus,
   Consolidation,
   Contradiction,
   Conversation,
   CrossProjectMatch,
   HealthReport,
+  ImportExportResult,
   KnowledgeGap,
   MemoryDetail,
   MemoryItem,
@@ -297,4 +300,62 @@ export const api = {
     request<TaskItem>("/api/v1/tasks", { method: "POST", body: JSON.stringify(body) }),
   updateTaskStatus: (id: string, status: string) =>
     request<TaskItem>(`/api/v1/tasks/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),
+
+  chatArchiveStatus: (params: {
+    vaultId: string;
+    platform?: string;
+    query?: string;
+    sortBy?: "updated_at" | "captured_at";
+  }) => {
+    const q = new URLSearchParams({ vault_id: params.vaultId });
+    if (params.platform && params.platform !== "all") q.set("platform", params.platform);
+    if (params.query?.trim()) q.set("query", params.query.trim());
+    if (params.sortBy) q.set("sort_by", params.sortBy);
+    return request<ChatArchiveStatus>(`/api/v1/chat-archive/status?${q.toString()}`);
+  },
+  retryChatArchive: (itemId: string) =>
+    request(`/api/v1/chat-archive/retry/${encodeURIComponent(itemId)}`, { method: "POST" }),
+  deleteChatArchive: (itemId: string) =>
+    request(`/api/v1/chat-archive/${encodeURIComponent(itemId)}`, { method: "DELETE" }),
+  searchArchiveContent: (vaultId: string, query: string) =>
+    request<{ hits: ArchiveContentHit[] }>("/api/v1/search", {
+      method: "POST",
+      body: JSON.stringify({
+        vault_id: vaultId,
+        query,
+        mode: "hybrid",
+        top_k: 10,
+        filters: { tags: ["nexus/chat-archive"] },
+      }),
+    }),
+  importChatExport: async (
+    vaultId: string,
+    file: File,
+    platformHint: string,
+    commit: boolean
+  ): Promise<ImportExportResult> => {
+    const base = getStoredApiUrl();
+    const token = getStoredToken();
+    const form = new FormData();
+    form.append("vault_id", vaultId);
+    form.append("platform_hint", platformHint);
+    form.append("commit", String(commit));
+    form.append("file", file);
+    const res = await fetch(`${base}/api/v1/chat-archive/import`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: form,
+    });
+    if (!res.ok) {
+      let msg = `Import failed (${res.status})`;
+      try {
+        const data = await res.json();
+        msg = formatErrorDetail(data, msg);
+      } catch {
+        // ignore non-json body
+      }
+      throw new Error(msg);
+    }
+    return res.json() as Promise<ImportExportResult>;
+  },
 };

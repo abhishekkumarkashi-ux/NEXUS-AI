@@ -1,3 +1,4 @@
+from app.chat_archive.models import ChatArchiveItem
 from app.models.agents import AgentAction, AgentRun
 from app.models.core import AuditLog, User, Vault
 from app.models.graph import Entity, Relationship
@@ -23,4 +24,5 @@ __all__ = [
     "Message",
     "AgentRun",
     "AgentAction",
+    "ChatArchiveItem",
 ]

@@ -82,6 +82,29 @@ export class NexusSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName("Chat Archive folder")
+      .setDesc("Vault folder where captured chatbot conversations are permanently saved as Markdown.")
+      .addText((text) =>
+        text
+          .setPlaceholder("NEXUS AI/Chat Archive")
+          .setValue(this.plugin.settings.chatArchiveFolder)
+          .onChange(async (value) => {
+            this.plugin.settings.chatArchiveFolder = value.trim() || "NEXUS AI/Chat Archive";
+            await this.plugin.savePersistedState();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("Auto-pull pending chat archives")
+      .setDesc("Periodically pull queued chatbot conversations from NEXUS backend into your vault.")
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.autoPullArchives).onChange(async (value) => {
+          this.plugin.settings.autoPullArchives = value;
+          await this.plugin.savePersistedState();
+        })
+      );
+
+    new Setting(containerEl)
       .setName("Test connection")
       .setDesc("Verify reachability of the configured NEXUS AI backend.")
       .addButton((button) =>

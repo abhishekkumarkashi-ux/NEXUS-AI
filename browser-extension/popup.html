@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NEXUS AI Chat Archive</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <h1>NEXUS AI</h1>
+      <span id="conn-badge" class="badge">Checking...</span>
+    </header>
+
+    <section class="card" id="page-info">
+      <div class="row"><strong id="plat-name">No chat tab</strong><span id="msg-count" class="muted">0 msgs</span></div>
+      <div id="conv-title" class="title muted">Open ChatGPT, Gemini, Claude, or Copilot.</div>
+      <div class="actions">
+        <button id="save-btn" disabled>Save to Obsidian</button>
+        <button id="recap-btn" class="secondary" disabled>Re-capture</button>
+      </div>
+      <div id="status-msg" class="status"></div>
+    </section>
+
+    <section class="card">
+      <div class="row">
+        <label class="toggle"><input type="checkbox" id="global-pause" /> Pause Auto-Capture</label>
+        <button id="retry-btn" class="secondary small">Retry Queue (<span id="queue-count">0</span>)</button>
+      </div>
+      <div class="platforms">
+        <label><input type="checkbox" data-plat="chatgpt" /> ChatGPT</label>
+        <label><input type="checkbox" data-plat="gemini" /> Gemini</label>
+        <label><input type="checkbox" data-plat="claude" /> Claude</label>
+        <label><input type="checkbox" data-plat="copilot" /> Copilot</label>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-label">Backend Settings</div>
+      <input id="backend-url" type="url" placeholder="http://127.0.0.1:8001" />
+      <input id="vault-id" type="text" placeholder="Vault UUID" />
+      <input id="auth-token" type="password" placeholder="JWT Bearer token" />
+      <button id="save-settings-btn" class="secondary full">Save Settings</button>
+    </section>
+
+    <script type="module" src="dist/popup.js"></script>
+  </body>
+</html>

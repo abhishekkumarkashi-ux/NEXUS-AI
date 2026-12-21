@@ -1,5 +1,11 @@
 import { Notice, Plugin, TAbstractFile, TFile, WorkspaceLeaf, requestUrl } from "obsidian";
 import { NexusApiClient } from "./apiClient";
+import {
+  buildArchiveIndexMarkdown,
+  extractArchiveIdFromFrontmatter,
+  renderArchiveMarkdown,
+  resolveSafeArchivePath,
+} from "./chatArchive";
 import { extractMarkdownMetadata, isPathExcluded, sha256Hex } from "./markdown";
 import { NexusSettingTab } from "./settings";
 import { NEXUS_SIDEBAR_VIEW_TYPE, NexusSidebarView } from "./sidebarView";
@@ -52,12 +58,23 @@ export default class NexusAiPlugin extends Plugin {
     this.registerCommands();
     this.registerVaultListeners();
 
-    // Flush any queued offline events after Obsidian layout finishes loading
+    // Flush any queued offline events & pull pending archives after Obsidian layout finishes loading
     this.app.workspace.onLayoutReady(async () => {
       if (this.queue.size > 0) {
         await this.flushQueue();
       }
+      if (this.settings.autoPullArchives) {
+        await this.pullPendingArchives(true);
+      }
     });
+
+    this.registerInterval(
+      window.setInterval(() => {
+        if (this.settings.autoPullArchives) {
+          void this.pullPendingArchives(true);
+        }
+      }, 60_000)
+    );
   }
 
   async onunload(): Promise<void> {
@@ -163,6 +180,143 @@ export default class NexusAiPlugin extends Plugin {
         }
       },
     });
+
+    this.addCommand({
+      id: "nexus-pull-chat-archives",
+      name: "NEXUS AI: Pull Pending Chat Archives",
+      callback: async () => {
+        await this.pullPendingArchives(false);
+      },
+    });
+  }
+
+  private async ensureFolderExists(folderPath: string): Promise<void> {
+    const parts = folderPath.split("/").filter(Boolean);
+    let current = "";
+    for (const part of parts) {
+      current = current ? `${current}/${part}` : part;
+      if (!this.app.vault.getAbstractFileByPath(current)) {
+        await this.app.vault.createFolder(current);
+      }
+    }
+  }
+
+  async pullPendingArchives(silent = false): Promise<number> {
+    if (!this.settings.vaultId.trim() || !this.settings.authToken.trim()) return 0;
+    let written = 0;
+    try {
+      const pending = await this.api.getPendingArchives(20);
+      if (pending.length === 0) {
+        if (!silent) new Notice("No pending chat archives to pull.");
+        return 0;
+      }
+
+      const baseFolder = this.settings.chatArchiveFolder.replace(/^\/+|\/+$/g, "") || "NEXUS AI/Chat Archive";
+      for (const item of pending) {
+        try {
+          const folder = `${baseFolder}/${item.platform_folder || item.platform}`;
+          await this.ensureFolderExists(folder);
+
+          // Load any colliding existing files' contents asynchronously for identity verification
+          const candidateContents = new Map<string, string>();
+          for (const f of this.app.vault.getMarkdownFiles()) {
+            if (f.path.startsWith(`${folder}/`)) {
+              candidateContents.set(f.path, await this.app.vault.cachedRead(f));
+            }
+          }
+
+          const targetPath = resolveSafeArchivePath(
+            baseFolder,
+            item.platform_folder || item.platform,
+            item.title,
+            item.archive_id,
+            (p) => (candidateContents.has(p) ? candidateContents.get(p)! : null)
+          );
+
+          const markdown = renderArchiveMarkdown(item);
+          const existingFile = this.app.vault.getAbstractFileByPath(targetPath);
+          if (existingFile instanceof TFile) {
+            const existingContent = await this.app.vault.cachedRead(existingFile);
+            if (extractArchiveIdFromFrontmatter(existingContent) !== item.archive_id) {
+              throw new Error(`Refusing to overwrite unrelated note at ${targetPath}`);
+            }
+            await this.app.vault.modify(existingFile, markdown);
+          } else {
+            await this.app.vault.create(targetPath, markdown);
+          }
+
+          // Immediately sync into NEXUS Hybrid RAG index
+          const hash = await sha256Hex(markdown);
+          const meta = extractMarkdownMetadata(markdown);
+          await this.api.sendSyncEvent({
+            event_id: makeEventId(),
+            event_type: existingFile ? "modify" : "create",
+            relative_path: targetPath,
+            title: item.title,
+            content: markdown,
+            content_hash: hash,
+            frontmatter_json: meta.frontmatter,
+            tags_json: meta.tags,
+            file_mtime: Date.now(),
+          });
+          this.syncedHashes[targetPath] = hash;
+
+          // Acknowledge ONLY after permanent vault write succeeds
+          await this.api.ackArchiveDelivery({
+            id: item.id,
+            status: "written",
+            vault_relative_path: targetPath,
+          });
+          written += 1;
+        } catch (err) {
+          await this.api
+            .ackArchiveDelivery({
+              id: item.id,
+              status: "failed",
+              error_message: err instanceof Error ? err.message : String(err),
+            })
+            .catch(() => undefined);
+        }
+      }
+
+      if (written > 0) {
+        await this.updateArchiveIndex(baseFolder);
+        await this.savePersistedState();
+        await this.refreshSidebar();
+      }
+      if (!silent) {
+        new Notice(`Archived ${written}/${pending.length} conversation(s) into Obsidian.`);
+      }
+    } catch (err) {
+      if (!silent) {
+        new Notice(`Archive pull failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    return written;
+  }
+
+  private async updateArchiveIndex(baseFolder: string): Promise<void> {
+    const entries: { title: string; platformFolder: string; path: string; updatedAt: string }[] = [];
+    for (const f of this.app.vault.getMarkdownFiles()) {
+      if (!f.path.startsWith(`${baseFolder}/`) || f.basename === "Archive Index") continue;
+      const rel = f.path.slice(baseFolder.length + 1);
+      const platformFolder = rel.includes("/") ? rel.split("/")[0] : "Archive";
+      entries.push({
+        title: f.basename,
+        platformFolder,
+        path: f.path,
+        updatedAt: new Date(f.stat.mtime).toISOString(),
+      });
+    }
+    const indexPath = `${baseFolder}/Archive Index.md`;
+    const indexMd = buildArchiveIndexMarkdown(entries);
+    const existing = this.app.vault.getAbstractFileByPath(indexPath);
+    if (existing instanceof TFile) {
+      await this.app.vault.modify(existing, indexMd);
+    } else {
+      await this.ensureFolderExists(baseFolder);
+      await this.app.vault.create(indexPath, indexMd);
+    }
   }
 
   private getSidebarView(): NexusSidebarView | null {
