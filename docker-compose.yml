@@ -12,17 +12,13 @@ services:
       DATABASE_SYNC_URL: sqlite:////app/data/nexus.db
       QDRANT_MODE: ${QDRANT_MODE:-local}
       QDRANT_PATH: /app/data/qdrant
-      LLM_PROVIDER: ${LLM_PROVIDER:-none}
-      LLM_MODEL: ${LLM_MODEL:-llama3.2}
-      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434}
-      LLM_API_KEY: ${LLM_API_KEY:-}
       EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-local_hash}
       EMBEDDING_DIMENSION: ${EMBEDDING_DIMENSION:-384}
       CORS_ORIGINS: '["http://localhost:5173","http://127.0.0.1:5173","app://obsidian.md"]'
     volumes:
       - nexus_data:/app/data
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${NEXUS_BACKEND_PORT:-8000}:8000"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped
@@ -36,7 +32,7 @@ services:
       backend:
         condition: service_healthy
     ports:
-      - "127.0.0.1:5173:80"
+      - "127.0.0.1:${NEXUS_DASHBOARD_PORT:-5173}:80"
     restart: unless-stopped
 
 volumes:

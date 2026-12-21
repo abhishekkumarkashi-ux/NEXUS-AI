@@ -1,3 +1,4 @@
+import logging
 import math
 import re
 from dataclasses import dataclass, field
@@ -11,14 +12,25 @@ from app.engines.vector_store import VectorStore
 from app.models.knowledge import Chunk, Note
 from app.providers.base import EmbeddingProvider
 
+logger = logging.getLogger("nexus.rag.retrieval")
+
 SearchMode = Literal["hybrid", "vector", "keyword"]
 
-_WORD_RE = re.compile(r"[a-zA-Z0-9_]+")
+_WORD_RE = re.compile(r"[a-zA-Z0-9_]+(?:\+\+|#)?")
 _QUOTED_RE = re.compile(r'"([^"]+)"')
 _STOPWORDS = {
-    "a", "an", "and", "are", "as", "at", "be", "by", "do", "for", "from", "how",
-    "in", "is", "it", "me", "my", "of", "on", "or", "tell", "that", "the", "this",
-    "to", "what", "when", "where", "which", "who", "why", "with", "you", "about",
+    "a", "an", "and", "are", "as", "at", "be", "by", "can", "contain", "contains",
+    "could", "describe", "did", "do", "does", "explain", "find", "for", "from",
+    "give", "had", "has", "have", "help", "helps", "how", "in", "is", "it", "its",
+    "list", "me", "my", "note", "notes", "of", "on", "or", "please", "say", "says",
+    "should", "show", "tell", "that", "the", "this", "titled", "to", "use", "used",
+    "what", "when", "where", "which", "who", "why", "will", "with", "would", "you",
+    "about",
+}
+_FOLLOWUP_CUES = {
+    "it", "its", "this", "that", "they", "them", "those", "these", "there",
+    "more", "else", "also", "above", "previous", "same", "example", "examples",
+    "detail", "details", "further", "elaborate", "expand", "summarize",
 }
 
 
@@ -26,9 +38,11 @@ _STOPWORDS = {
 class QueryPlan:
     original_query: str
     rewritten_query: str
+    embedding_query: str
     tokens: list[str]
     expanded_terms: list[str]
     exact_phrases: list[str]
+    followup_context_used: bool = False
 
 
 @dataclass
@@ -54,6 +68,14 @@ def tokenize_for_search(text: str) -> list[str]:
     return [t.lower() for t in _WORD_RE.findall(text) if len(t) > 1]
 
 
+def _is_followup_query(query: str, meaningful_tokens: list[str]) -> bool:
+    """Only blend prior conversation turns when the current query has an explicit follow-up cue."""
+    if not meaningful_tokens or len(meaningful_tokens) > 4:
+        return False
+    raw_tokens = set(tokenize_for_search(query))
+    return bool(raw_tokens & _FOLLOWUP_CUES)
+
+
 def build_query_plan(query: str, conversation_context: list[str] | None = None) -> QueryPlan:
     exact_phrases = [p.strip().lower() for p in _QUOTED_RE.findall(query) if p.strip()]
     raw_tokens = tokenize_for_search(query)
@@ -63,32 +85,45 @@ def build_query_plan(query: str, conversation_context: list[str] | None = None) 
     expanded: list[str] = list(tokens)
     seen = set(expanded)
 
-    # Lightweight morphological expansion (singular/plural)
+    # Lightweight singularization only (avoid inventing bogus tokens like "titleds" / "frequencys")
     for tok in tokens:
-        if len(tok) > 4 and tok.endswith("s") and tok[:-1] not in seen:
-            expanded.append(tok[:-1])
-            seen.add(tok[:-1])
-        elif len(tok) > 3 and not tok.endswith("s") and f"{tok}s" not in seen:
-            expanded.append(f"{tok}s")
-            seen.add(f"{tok}s")
+        if len(tok) > 4 and tok.endswith("ies"):
+            singular = tok[:-3] + "y"
+            if singular not in seen:
+                expanded.append(singular)
+                seen.add(singular)
+        elif len(tok) > 4 and tok.endswith("s") and not tok.endswith(("ss", "us", "is")):
+            singular = tok[:-1]
+            if singular not in seen:
+                expanded.append(singular)
+                seen.add(singular)
 
-    # Follow-up query rewriting: blend previous user terms for short pronouns/follow-ups
-    if conversation_context and len(tokens) <= 4:
+    # Follow-up query rewriting: ONLY blend previous user terms when the query contains
+    # an explicit anaphoric/follow-up cue (so unrelated short questions stay independent!).
+    followup_used = False
+    context_terms: list[str] = []
+    if conversation_context and _is_followup_query(query, tokens):
         ctx_text = " ".join(conversation_context[-2:])
         for tok in tokenize_for_search(ctx_text):
             if tok not in _STOPWORDS and tok not in seen and len(tok) > 2:
+                context_terms.append(tok)
                 expanded.append(tok)
                 seen.add(tok)
-                if len(expanded) >= len(tokens) + 6:
+                followup_used = True
+                if len(context_terms) >= 6:
                     break
 
+    embedding_parts = list(tokens) + context_terms
+    embedding_query = " ".join(embedding_parts) if embedding_parts else query.strip()
     rewritten = " ".join(expanded) if expanded else query.strip()
     return QueryPlan(
         original_query=query,
         rewritten_query=rewritten,
+        embedding_query=embedding_query,
         tokens=tokens,
         expanded_terms=expanded,
         exact_phrases=exact_phrases,
+        followup_context_used=followup_used,
     )
 
 
@@ -189,7 +224,7 @@ async def hybrid_retrieve(
     keyword_ranked: list[tuple[str, float]] = []
 
     if mode in ("hybrid", "vector"):
-        q_vec = (await embedding_provider.embed_texts([plan.rewritten_query]))[0]
+        q_vec = (await embedding_provider.embed_texts([plan.embedding_query]))[0]
         hits = vector_store.search(vault_id, q_vec, limit=fetch_limit, filters=filters)
         for hit in hits:
             pair = by_vector_id.get(hit.vector_id)
@@ -282,5 +317,34 @@ async def hybrid_retrieve(
     else:
         for cand in ranked:
             cand.expanded_context = cand.content
+
+    logger.info(
+        "rag.retrieval_complete",
+        extra={
+            "extra_data": {
+                "vault_id": vault_id,
+                "mode": mode,
+                "query": query[:200],
+                "embedding_query": plan.embedding_query[:200],
+                "rewritten_query": plan.rewritten_query[:200],
+                "followup_context_used": plan.followup_context_used,
+                "embedding_provider": embedding_provider.model_name,
+                "embedding_dimension": getattr(embedding_provider, "dimension", None),
+                "active_chunks_in_vault": len(filtered_rows),
+                "vector_results": len(vector_ranked),
+                "keyword_results": len(keyword_ranked),
+                "rrf_results": len(candidates),
+                "top_hits": [
+                    {
+                        "title": c.title,
+                        "chunk_id": c.chunk_id,
+                        "rerank_score": c.rerank_score,
+                        "matched_by": c.matched_by,
+                    }
+                    for c in ranked
+                ],
+            }
+        },
+    )
 
     return plan, ranked

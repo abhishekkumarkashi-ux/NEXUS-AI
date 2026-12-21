@@ -1,6 +1,8 @@
 # NEXUS AI — Adaptive Personal Knowledge Operating System
 
-**NEXUS AI** is a local-first Adaptive Personal Knowledge Operating System that integrates with **Obsidian**, builds persistent typed memories, constructs an evidence-backed **Knowledge Graph**, performs **Hybrid RAG** with verified citations, and runs controlled **Agentic AI** workflows with human-in-the-loop approval.
+**NEXUS AI** is a local-first, **model-independent** Adaptive Personal Knowledge Operating System that integrates with **Obsidian**, builds persistent typed memories, constructs an evidence-backed **Knowledge Graph**, performs **Hybrid RAG** with **deterministic extractive answering** and verified citations, and runs controlled rule-based **Agent Workflows** with human-in-the-loop approval.
+
+No generative LLM, Ollama daemon, cloud API key, or external generation service is required to install, start, or operate NEXUS AI.
 
 > **Status**: v0.1.0 — All 12 development phases (0–12) implemented, tested, audited, and benchmarked.
 
@@ -27,11 +29,11 @@ Every memory carries:
 - **Native Obsidian Plugin (`obsidian-plugin/`)**: Incremental create/modify/rename/delete sync, YAML frontmatter & `[[wikilink]]` preservation, persistent causal-order offline queue, sidebar chat with `[S#]` citations, note/selection commands, related-notes search, and inline Approve/Reject controls.
 - **React Web Dashboard (`dashboard/`)**: Dark/light mode, auth, vault selector, and 8 live API-connected sections — Overview, AI Assistant, Memory Explorer, Knowledge Graph, Agent Center, Knowledge Health, Projects, Settings.
 - **Multi-Format Ingestion**: Markdown, TXT, PDF (`pypdf`), DOCX (`python-docx`), CSV, 19 code extensions, pasted text, heading-aware chunking, SHA-256 deduplication, chunk vector reuse, and retry recovery.
-- **Hybrid RAG Intelligence**: Cosine vector search + `BM25Okapi` keyword search fused with **Reciprocal Rank Fusion (RRF k=60)**, interpretable reranking, adjacent-chunk expansion, follow-up query rewriting, DB-verified citations, and honest insufficient-evidence refusal.
+- **Hybrid RAG & Extractive Answering**: Cosine vector search (`local_hash` 384d default) + `BM25Okapi` keyword search fused with **Reciprocal Rank Fusion (RRF k=60)**, interpretable reranking, adjacent-chunk expansion, follow-up-gated query rewriting, **standalone `ExtractiveAnswerEngine`** preserving prose/lists/code blocks, DB-verified citations, and honest insufficient-evidence refusal.
 - **Knowledge Graph Engine (NetworkX)**: Alias deduplication, 7 entity types, 9 typed relationships with verbatim evidence excerpts and calibrated confidence (`suggested` vs `verified`), ego-graph traversal, shortest path, and related-note discovery.
 - **Advanced Knowledge Intelligence**: Knowledge gap detection, contradiction comparison & two-sided resolution, consolidation proposals, temporal evolution, cross-project reuse, dismissible recommendations, and `0–100` health score.
 - **Controlled Multi-Agent System**: 6 explicit agents (`research`, `memory`, `knowledge_graph`, `learning`, `project_intelligence`, `maintenance`) with explicit permissions, timeouts, bounded retries, cancellation, savepoint-safe execution, and human approval queue.
-- **Local-First Security & Governance**: `127.0.0.1` default bind, `PRIVACY_MODE=local_only` blocking cloud LLM/embedding egress, JWT + `bcrypt`, security headers, sliding-window rate limiting (`429`), secret/token log redaction, audit logs, SQLite online backup/restore, JSON export, and full account/vector deletion.
+- **Local-First Security & Governance**: `127.0.0.1` default bind, `PRIVACY_MODE=local_only` blocking external embedding egress, JWT + `bcrypt`, security headers, sliding-window rate limiting (`429`), secret/token log redaction, audit logs, SQLite online backup/restore, JSON export, and full account/vector deletion.
 
 ---
 
@@ -67,7 +69,7 @@ INGESTION  RETRIEVAL   MEMORY     GRAPH      AGENT
 
 ## Technology Stack
 - **Backend**: Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2 (async), Alembic, NetworkX, `rank-bm25`, `pypdf`, `python-docx`, `bcrypt`, `python-jose`
-- **AI/ML Providers (swappable)**: Ollama (local), OpenAI-compatible APIs, Google Gemini (privacy-gated), `sentence-transformers` (optional `[ml]`), deterministic offline `local_hash` embeddings & `extractive_local` grounded fallback
+- **Retrieval & Answering (model-independent)**: Deterministic `ExtractiveAnswerEngine` (zero generative LLM dependencies), `local_hash` 384d embeddings (default offline), optional independent embedding providers (`sentence_transformers`, `ollama`, `openai_compatible`)
 - **Storage**: SQLite (`aiosqlite` default, WAL + FKs), PostgreSQL-compatible schema, persistent `LocalVectorStore` (cosine similarity, optional Qdrant extra `[vector]`), NetworkX graph
 - **Obsidian Plugin**: TypeScript (strict), Obsidian Plugin API, `esbuild`, Vitest
 - **Web Dashboard**: React 18, TypeScript (strict), Vite, Tailwind CSS v3, `lucide-react`
@@ -111,9 +113,9 @@ docker compose up --build -d
 Copy `.env.example` to `.env`. Key settings:
 - `APP_ENV`: `development` | `testing` | `production` (production rejects default `SECRET_KEY`)
 - `SECRET_KEY`: Strong random signing key for JWTs
-- `PRIVACY_MODE`: `local_only` (default — blocks external LLM/embedding calls) | `hybrid` | `cloud`
-- `LLM_PROVIDER`: `ollama` | `openai_compatible` | `gemini` | `none`
-- `EMBEDDING_PROVIDER`: `local_hash` (default offline) | `sentence_transformers` | `ollama` | `openai_compatible`
+- `PRIVACY_MODE`: `local_only` (default — blocks external embedding calls) | `hybrid` | `cloud`
+- `EMBEDDING_PROVIDER`: `local_hash` (default offline, 384d) | `sentence_transformers` | `ollama` | `openai_compatible`
+- `EMBEDDING_BASE_URL` / `EMBEDDING_API_KEY` / `EMBEDDING_TIMEOUT_SECONDS`: Optional settings for independent embedding services
 - `RATE_LIMIT_PER_MINUTE`: Default `120`
 
 ---
@@ -188,8 +190,9 @@ Full methodology & raw JSON: [BENCHMARK_REPORT.md](docs/BENCHMARK_REPORT.md) and
 ---
 
 ## Known Limitations & Future Improvements
+- **Extractive (non-generative) answers**: By design, NEXUS AI cannot generate novel prose explanations or invent examples/code absent from your vault. Answer quality depends directly on your indexed notes and retrieval quality.
+- **`local_hash` embeddings**: Lightweight, zero-download, deterministic 384d feature hashing may be less semantically accurate on paraphrases than optional neural embeddings (`sentence_transformers`).
 - **Qdrant server adapter**: Default vector storage uses `LocalVectorStore` (real cosine similarity + atomic JSON persistence); wiring `qdrant-client` for HNSW scaling (>100k chunks) is next.
-- **Dense neural embeddings & live LLM**: Default zero-dependency setup runs offline with `local_hash` + `extractive_local`; install `.[ml]` or run Ollama for dense semantic embeddings and generative synthesis.
 - **Single-node rate limiter & SQLite**: Designed for local-first single-user operation; use PostgreSQL + Redis + superuser-gated `/admin/backup` for multi-tenant production hosting.
 - **Large-scale benchmarking**: Current benchmark uses 15 synthetic notes; larger real-world corpora with paraphrase queries should be evaluated when dense models are active.
 - **Physics graph & Playwright E2E**: Dashboard uses a lightweight circular SVG graph layout and has not yet had automated headless browser E2E tests wired into CI.

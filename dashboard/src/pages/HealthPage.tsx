@@ -17,22 +17,28 @@ export function HealthPage({ vaultId }: { vaultId: string }) {
   const [consolidations, setConsolidations] = useState<Consolidation[]>([]);
   const [crossProject, setCrossProject] = useState<CrossProjectMatch[]>([]);
   const [recs, setRecs] = useState<Recommendation[]>([]);
+  const [error, setError] = useState("");
 
   const load = async () => {
-    const [h, g, c, cons, cp, rc] = await Promise.all([
-      api.healthReport(vaultId),
-      api.gaps(vaultId),
-      api.contradictions(vaultId),
-      api.consolidations(vaultId),
-      api.crossProject(vaultId),
-      api.recommendations(vaultId),
-    ]);
-    setReport(h);
-    setGaps(g);
-    setContradictions(c);
-    setConsolidations(cons);
-    setCrossProject(cp);
-    setRecs(rc);
+    try {
+      setError("");
+      const [h, g, c, cons, cp, rc] = await Promise.all([
+        api.healthReport(vaultId),
+        api.gaps(vaultId),
+        api.contradictions(vaultId),
+        api.consolidations(vaultId),
+        api.crossProject(vaultId),
+        api.recommendations(vaultId),
+      ]);
+      setReport(h);
+      setGaps(g);
+      setContradictions(c);
+      setConsolidations(cons);
+      setCrossProject(cp);
+      setRecs(rc);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   useEffect(() => {
@@ -40,13 +46,23 @@ export function HealthPage({ vaultId }: { vaultId: string }) {
   }, [vaultId]);
 
   const resolve = async (reviewId: string, resolution: "keep_a" | "keep_b" | "keep_both") => {
-    await api.resolveContradiction(reviewId, resolution);
-    await load();
+    try {
+      setError("");
+      await api.resolveContradiction(reviewId, resolution);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const dismissRec = async (recId: string) => {
-    await api.dismissRecommendation(vaultId, recId);
-    await load();
+    try {
+      setError("");
+      await api.dismissRecommendation(vaultId, recId);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   return (
@@ -62,6 +78,8 @@ export function HealthPage({ vaultId }: { vaultId: string }) {
           Re-scan
         </button>
       </div>
+
+      {error && <div className="rounded-lg bg-rose-500/10 p-3 text-sm text-rose-400">{error}</div>}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Health Score" value={report ? `${report.health_score}/100` : "—"} />

@@ -53,6 +53,7 @@ class SyncStatusResponse(BaseModel):
     sync_status: str
     last_synced_at: datetime | None
     active_notes: int
+    indexed_notes: int = 0
     deleted_notes: int
     error_notes: int
     total_versions: int

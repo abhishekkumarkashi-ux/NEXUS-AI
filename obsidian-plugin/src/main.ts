@@ -205,7 +205,13 @@ export default class NexusAiPlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on("rename", (file: TAbstractFile, oldPath: string) => {
         if (!this.settings.autoSync || !(file instanceof TFile)) return;
-        if (!this.shouldSyncFile(file.path) && !this.shouldSyncFile(oldPath)) return;
+        const wasSyncable = this.shouldSyncFile(oldPath);
+        const isSyncable = this.shouldSyncFile(file.path);
+        if (!wasSyncable && !isSyncable) return;
+        if (!wasSyncable && isSyncable) {
+          this.scheduleFileSync(file, "create");
+          return;
+        }
         if (this.syncedHashes[oldPath]) {
           this.syncedHashes[file.path] = this.syncedHashes[oldPath];
           delete this.syncedHashes[oldPath];
@@ -305,7 +311,7 @@ export default class NexusAiPlugin extends Plugin {
           const succeeded = new Set<string>();
           batch.forEach((item, idx) => {
             const result = response.results[idx];
-            if (!result || result.status !== "error") {
+            if (result && result.status !== "error") {
               succeeded.add(item.event.event_id);
               if (item.event.content_hash && item.event.event_type !== "delete") {
                 this.syncedHashes[item.event.relative_path] = item.event.content_hash;

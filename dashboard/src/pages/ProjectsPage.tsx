@@ -10,11 +10,17 @@ export function ProjectsPage({ vaultId }: { vaultId: string }) {
   const [description, setDescription] = useState("");
   const [taskTitle, setTaskTitle] = useState("");
   const [taskProject, setTaskProject] = useState("");
+  const [error, setError] = useState("");
 
   const load = async () => {
-    const [p, t] = await Promise.all([api.listProjects(vaultId), api.listTasks(vaultId)]);
-    setProjects(p);
-    setTasks(t);
+    try {
+      setError("");
+      const [p, t] = await Promise.all([api.listProjects(vaultId), api.listTasks(vaultId)]);
+      setProjects(p);
+      setTasks(t);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   useEffect(() => {
@@ -24,33 +30,48 @@ export function ProjectsPage({ vaultId }: { vaultId: string }) {
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    await api.createProject({
-      vault_id: vaultId,
-      name: name.trim(),
-      description: description.trim(),
-      objectives_json: [],
-    });
-    setName("");
-    setDescription("");
-    await load();
+    try {
+      setError("");
+      await api.createProject({
+        vault_id: vaultId,
+        name: name.trim(),
+        description: description.trim(),
+        objectives_json: [],
+      });
+      setName("");
+      setDescription("");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!taskTitle.trim()) return;
-    await api.createTask({
-      vault_id: vaultId,
-      project_id: taskProject || undefined,
-      title: taskTitle.trim(),
-      priority: "medium",
-    });
-    setTaskTitle("");
-    await load();
+    try {
+      setError("");
+      await api.createTask({
+        vault_id: vaultId,
+        project_id: taskProject || undefined,
+        title: taskTitle.trim(),
+        priority: "medium",
+      });
+      setTaskTitle("");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const toggleDone = async (task: TaskItem) => {
-    await api.updateTaskStatus(task.id, task.status === "done" ? "todo" : "done");
-    await load();
+    try {
+      setError("");
+      await api.updateTaskStatus(task.id, task.status === "done" ? "todo" : "done");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   return (
@@ -61,6 +82,8 @@ export function ProjectsPage({ vaultId }: { vaultId: string }) {
           Manage project context, decisions, blockers, and linked tasks.
         </p>
       </div>
+
+      {error && <div className="rounded-lg bg-rose-500/10 p-3 text-sm text-rose-400">{error}</div>}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="nexus-card space-y-3">

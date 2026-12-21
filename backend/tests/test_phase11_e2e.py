@@ -90,12 +90,21 @@ async def test_full_end_to_end_user_journey(client: AsyncClient) -> None:
         headers=headers,
     )
 
-    # 4. Reindex all notes
+    # 4. Sync already indexed both notes; reindex-all skips unchanged cleanly
     reidx = (
         await client.post(f"/api/v1/vaults/{vault_id}/ingest/reindex-all", headers=headers)
     ).json()
-    assert reidx["indexed"] == 2
+    assert reidx["indexed"] == 0
+    assert reidx["skipped"] == 2
     assert reidx["errors"] == 0
+
+    reidx_forced = (
+        await client.post(
+            f"/api/v1/vaults/{vault_id}/ingest/reindex-all?force=true", headers=headers
+        )
+    ).json()
+    assert reidx_forced["indexed"] == 2
+    assert reidx_forced["errors"] == 0
 
     # 5. Hybrid search & cited RAG Q&A
     search = (

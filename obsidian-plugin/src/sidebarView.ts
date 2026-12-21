@@ -65,7 +65,10 @@ export class NexusSidebarView extends ItemView {
     if (healthy && this.plugin.settings.vaultId && this.plugin.settings.authToken) {
       try {
         const status = await this.plugin.api.getSyncStatus();
-        activeNotes = String(status.active_notes);
+        activeNotes =
+          status.indexed_notes !== undefined
+            ? `${status.indexed_notes}/${status.active_notes}`
+            : String(status.active_notes);
         totalVersions = String(status.total_versions);
       } catch {
         activeNotes = "Err";

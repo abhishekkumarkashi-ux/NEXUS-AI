@@ -29,9 +29,10 @@ async def _auth_headers(client: AsyncClient, email: str, username: str, password
     return {"Authorization": f"Bearer {login.json()['access_token']}"}
 
 
-def test_production_rejects_default_secret_key() -> None:
+def test_production_rejects_default_secret_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("SECRET_KEY", raising=False)
     with pytest.raises(ValidationError, match="SECRET_KEY"):
-        Settings(app_env="production")
+        Settings(_env_file=None, app_env="production")
 
 
 @pytest.mark.asyncio

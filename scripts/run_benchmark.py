@@ -27,11 +27,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.db.base import Base  # noqa: E402
+from app.engines.answer_engine import ExtractiveAnswerEngine  # noqa: E402
 from app.engines.memory import compute_composite_score, compute_recency_score  # noqa: E402
 from app.engines.vector_store import LocalVectorStore  # noqa: E402
 from app.models import *  # noqa: F401, F403, E402
 from app.providers.embedding import LocalHashEmbeddingProvider  # noqa: E402
-from app.providers.llm import ExtractiveLocalLLMProvider  # noqa: E402
 from app.services import (  # noqa: E402
     auth_service,
     graph_service,
@@ -182,7 +182,7 @@ async def run_benchmark() -> dict:
     session_factory = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
     embedder = LocalHashEmbeddingProvider(dimension=384)
     store = LocalVectorStore(storage_dir=None)
-    llm = ExtractiveLocalLLMProvider()
+    answer_engine = ExtractiveAnswerEngine()
 
     async with session_factory() as db:
         user = await auth_service.register_user(
@@ -251,7 +251,7 @@ async def run_benchmark() -> dict:
                 mode="hybrid",
                 embedding_provider=embedder,
                 vector_store=store,
-                llm_provider=llm,
+                answer_engine=answer_engine,
             )
             for cit in ans.citations:
                 total_citations += 1
@@ -282,7 +282,8 @@ async def run_benchmark() -> dict:
             "python": platform.python_version(),
             "cpu_count": os.cpu_count(),
             "embedding_model": f"{embedder.model_name} v{embedder.model_version} ({embedder.dimension}d)",
-            "llm_model": llm.model_name,
+            "answer_engine": answer_engine.engine_name,
+            "answer_mode": answer_engine.answer_mode,
         },
         "dataset": {
             "note_count": len(SYNTHETIC_NOTES),

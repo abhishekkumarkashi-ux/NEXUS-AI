@@ -12,14 +12,15 @@ router = APIRouter(prefix="/system", tags=["System"])
 @router.get("/status")
 async def system_status(_: User = Depends(get_current_user)) -> dict[str, Any]:
     settings = get_settings()
-    # Explicitly exclude secrets (secret_key, api_key, database credentials)
+    # Explicitly exclude secrets (secret_key, api_keys, database credentials)
     return {
         "app_name": settings.app_name,
         "version": settings.app_version,
         "environment": settings.app_env,
         "privacy_mode": settings.privacy_mode,
-        "llm_provider": settings.llm_provider,
-        "llm_model": settings.llm_model,
+        "answer_engine": "extractive_engine",
+        "answer_mode": "extractive",
+        "retrieval_fusion": "rrf",
         "embedding_provider": settings.embedding_provider,
         "embedding_model": settings.embedding_model,
         "embedding_dimension": settings.embedding_dimension,

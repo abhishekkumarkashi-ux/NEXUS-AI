@@ -42,6 +42,7 @@ export interface SyncStatusResponse {
   sync_status: string;
   last_synced_at: string | null;
   active_notes: number;
+  indexed_notes?: number;
   deleted_notes: number;
   error_notes: number;
   total_versions: number;

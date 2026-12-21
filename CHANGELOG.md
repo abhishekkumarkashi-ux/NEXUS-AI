@@ -4,6 +4,32 @@ This file records every feature, fix, audit resolution, file addition, and verif
 
 ---
 
+## Model-Independent Extractive Intelligence Migration
+- **Status**: COMPLETED
+- **Verification**:
+  - `ruff check backend scripts/run_benchmark.py scripts/smoke_test.py`: `All checks passed!`
+  - `pytest -q`: **`58 passed, 1 skipped in 65.22s`** (Windows symlink privilege test skipped)
+  - Zero-LLM code scan: `0` remaining runtime generative LLM imports/configs (only negative test assertions remain)
+  - Dashboard: `tsc --noEmit` (0 errors), `vite build` (`dist/assets/index-BKy00HgP.js` `198.96 kB` / gzip `58.99 kB`)
+  - Obsidian Plugin: `tsc --noEmit` (0 errors), `vitest` (`9 passed`), `esbuild production` exit `0`
+  - Docker Compose: `docker compose config --quiet` exit `0`
+  - Benchmark refreshed (`scripts/run_benchmark.py`, `local_hash v1.0 384d`, `extractive_engine`): hybrid MRR `0.95`, Recall@5 `1.0`, citations `50/50 (100%)`, adaptive memory boost `+0.2883`
+- **Removed**:
+  - `backend/app/providers/llm.py` (`OllamaLLMProvider`, `OpenAICompatibleLLMProvider`, `GeminiLLMProvider`, `ExtractiveLocalLLMProvider`, `get_llm_provider`)
+  - `LLMProvider` protocol from `backend/app/providers/base.py`
+  - `LLM_PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_TIMEOUT_SECONDS` from `config.py`, `.env.example`, `docker-compose.yml`
+  - `model_used`, `fallback_used`, `generation_error` from `AskResponse` and dashboard badges
+- **Added**:
+  - `backend/app/engines/answer_engine.py`: Standalone deterministic `ExtractiveAnswerEngine` with configurable normalized scoring (`query_overlap`, `phrase_match`, `retrieval_score`, `keyword_score`, `vector_score`, `heading_match`, `source_confidence`, `completeness`, `duplicate_penalty`), technical token preservation (`C++`, `C#`, `SQL`, `BFS`, `DFS`, `API`, `HTTP`), Markdown list/heading/fenced-code handling, deduplication, comparison & multi-part question coverage.
+  - `backend/tests/test_extractive_answer_engine.py`: Unit, determinism, comparison, multi-part, config-absence, and outbound-HTTP-blocked model-independence tests.
+- **Modified**:
+  - `backend/app/core/config.py`, `middleware.py`, `providers/embedding.py`: Decoupled optional embedding endpoint settings (`EMBEDDING_BASE_URL`, `EMBEDDING_API_KEY`, `EMBEDDING_TIMEOUT_SECONDS`).
+  - `backend/app/api/v1/system.py`, `schemas/rag.py`, `services/rag_service.py`, `engines/retrieval.py`: Wired RAG pipeline directly to `ExtractiveAnswerEngine` returning `answer_mode: "extractive"`, `answer_engine: "extractive_engine"`, `evidence`, `subquestion_coverage`, and `retrieval` metadata.
+  - `dashboard/src/types.ts`, `AssistantPage.tsx`, `SettingsPage.tsx`, `obsidian-plugin/src/apiClient.ts`.
+  - `scripts/smoke_test.py`, `scripts/run_benchmark.py`, `docs/benchmark_results.json`, `README.md`, `docs/ARCHITECTURE.md`, `docs/USER_GUIDE.md`, `docs/API_DESIGN.md`, `docs/KNOWN_LIMITATIONS.md`, `docs/TASK_TRACKER.md`.
+
+---
+
 ## Phase 10–12 Final Release Audit Fixes
 - **Status**: COMPLETED
 - **Verification**: `45 passed in 37.81s` (`pytest`), `All checks passed!` (`ruff backend scripts/run_benchmark.py`), `docker compose config --quiet` (exit `0`).

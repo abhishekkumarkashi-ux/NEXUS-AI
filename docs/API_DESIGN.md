@@ -5,9 +5,8 @@ Authentication: `Authorization: Bearer <jwt_token>` (except health & auth login/
 
 ## Health & System
 - `GET /health` — Liveness probe (public)
-- `GET /health/ready` — Readiness probe including DB status (public)
-- `GET /api/v1/system/status` — System metrics, privacy mode, active providers (auth)
-- `GET /api/v1/system/settings` / `PATCH /api/v1/system/settings` — Runtime configuration
+- `GET /health/ready` / `GET /readyz` — Readiness probe verifying DB connectivity and initialized schema (public)
+- `GET /api/v1/system/status` — System metadata, privacy mode, `answer_engine`, `answer_mode`, `retrieval_fusion`, embedding & vector config (auth)
 
 ## Auth (`/api/v1/auth`)
 - `POST /register` — Create user account
@@ -39,7 +38,7 @@ Authentication: `Authorization: Bearer <jwt_token>` (except health & auth login/
 - `POST /api/v1/chat/conversations` — Create conversation
 - `GET /api/v1/chat/conversations` — List conversations
 - `GET /api/v1/chat/conversations/{id}/messages` — Message history
-- `POST /api/v1/chat/conversations/{id}/ask` — Evidence-backed RAG Q&A with citations
+- `POST /api/v1/chat/conversations/{id}/ask` — Model-independent extractive Q&A over hybrid RAG returning `answer_mode: "extractive"`, `answer_engine: "extractive_engine"`, `sufficient_evidence`, `citations`, `evidence`, `subquestion_coverage`, and `retrieval` metadata (`vector_search`, `keyword_search`, `fusion: "rrf"`).
 
 ## Adaptive Memory (`/api/v1/memories`)
 - `GET /` — List/search memories (filter by category, status, min score, pinned)

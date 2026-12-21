@@ -11,10 +11,16 @@ export function MemoryPage({ vaultId }: { vaultId: string }) {
   const [memories, setMemories] = useState<MemoryItem[]>([]);
   const [selected, setSelected] = useState<MemoryDetail | null>(null);
   const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
 
   const load = async () => {
-    const list = await api.listMemories({ vaultId, category, query });
-    setMemories(list);
+    try {
+      setError("");
+      const list = await api.listMemories({ vaultId, category, query });
+      setMemories(list);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   useEffect(() => {
@@ -27,28 +33,48 @@ export function MemoryPage({ vaultId }: { vaultId: string }) {
   }, [category]);
 
   const inspect = async (id: string) => {
-    setSelected(await api.getMemory(id));
+    try {
+      setError("");
+      setSelected(await api.getMemory(id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const reinforce = async (id: string) => {
-    await api.reinforceMemory(id);
-    await load();
-    if (selected?.id === id) await inspect(id);
-    setNotice("Memory reinforced.");
+    try {
+      setError("");
+      await api.reinforceMemory(id);
+      await load();
+      if (selected?.id === id) await inspect(id);
+      setNotice("Memory reinforced.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const togglePin = async (mem: MemoryItem) => {
-    await api.updateMemory(mem.id, { is_pinned: !mem.is_pinned });
-    await load();
-    if (selected?.id === mem.id) await inspect(mem.id);
+    try {
+      setError("");
+      await api.updateMemory(mem.id, { is_pinned: !mem.is_pinned });
+      await load();
+      if (selected?.id === mem.id) await inspect(mem.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const runSweep = async () => {
-    const res = await api.sweepMemories(vaultId);
-    setNotice(
-      `Sweep evaluated ${res.memories_evaluated} memory item(s): ${res.review_due_flagged} flagged for review, ${res.protected_pinned} pinned protected.`
-    );
-    await load();
+    try {
+      setError("");
+      const res = await api.sweepMemories(vaultId);
+      setNotice(
+        `Sweep evaluated ${res.memories_evaluated} memory item(s): ${res.review_due_flagged} flagged for review, ${res.protected_pinned} pinned protected.`
+      );
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   return (
@@ -65,6 +91,7 @@ export function MemoryPage({ vaultId }: { vaultId: string }) {
         </button>
       </div>
 
+      {error && <div className="rounded-lg bg-rose-500/10 p-2.5 text-sm text-rose-400">{error}</div>}
       {notice && <div className="rounded-lg bg-emerald-500/10 p-2.5 text-sm text-emerald-400">{notice}</div>}
 
       <div className="flex flex-wrap items-center gap-2">

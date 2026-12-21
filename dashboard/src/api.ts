@@ -25,6 +25,12 @@ import type {
 const TOKEN_KEY = "nexus_token";
 const BASE_URL_KEY = "nexus_api_url";
 
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler;
+}
+
 export function getStoredToken(): string {
   return localStorage.getItem(TOKEN_KEY) ?? "";
 }
@@ -35,7 +41,11 @@ export function setStoredToken(token: string): void {
 }
 
 export function getStoredApiUrl(): string {
-  return localStorage.getItem(BASE_URL_KEY) ?? "";
+  const saved = localStorage.getItem(BASE_URL_KEY);
+  if (saved !== null) return saved;
+  const envUrl = (import.meta as { env?: Record<string, string | undefined> }).env
+    ?.VITE_API_BASE_URL;
+  return envUrl ? envUrl.trim().replace(/\/+$/, "") : "";
 }
 
 export function setStoredApiUrl(url: string): void {
@@ -44,6 +54,42 @@ export function setStoredApiUrl(url: string): void {
     throw new Error("Backend URL must start with http:// or https://");
   }
   localStorage.setItem(BASE_URL_KEY, trimmed);
+}
+
+function formatErrorDetail(data: unknown, fallback: string): string {
+  if (!data || typeof data !== "object") return fallback;
+  const record = data as { error?: { message?: unknown }; detail?: unknown };
+  if (typeof record.error?.message === "string" && record.error.message) {
+    return record.error.message;
+  }
+  if (typeof record.detail === "string" && record.detail) {
+    return record.detail;
+  }
+  if (Array.isArray(record.detail) && record.detail.length > 0) {
+    const parts = record.detail
+      .map((item) => {
+        if (typeof item === "string") return item;
+        if (item && typeof item === "object") {
+          const entry = item as { loc?: unknown[]; msg?: unknown };
+          const field = Array.isArray(entry.loc) ? entry.loc.slice(-1)[0] : "";
+          const msg = typeof entry.msg === "string" ? entry.msg : JSON.stringify(item);
+          return field ? `${String(field)}: ${msg}` : msg;
+        }
+        return String(item);
+      })
+      .filter(Boolean);
+    if (parts.length > 0) return parts.join("; ");
+  }
+  return fallback;
+}
+
+export interface HealthCheckResult {
+  ok: boolean;
+  isNexus: boolean;
+  app?: string;
+  version?: string;
+  env?: string;
+  message: string;
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -60,9 +106,17 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     let message = `Request failed (${res.status})`;
     try {
       const data = await res.json();
-      message = data?.error?.message ?? data?.detail ?? message;
+      message = formatErrorDetail(data, message);
     } catch {
       // ignore non-json error body
+    }
+    if (res.status === 401 && !path.startsWith("/api/v1/auth/login") && !path.startsWith("/api/v1/auth/register")) {
+      setStoredToken("");
+      unauthorizedHandler?.();
+    }
+    if (res.status === 404 && path.startsWith("/api/v1/auth/")) {
+      message =
+        "Auth endpoint returned 404 Not Found. Check that the backend proxy or URL points to NEXUS AI (not another service on port 8000).";
     }
     throw new Error(message);
   }
@@ -71,6 +125,51 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  checkHealth: async (baseUrlOverride?: string): Promise<HealthCheckResult> => {
+    const base =
+      baseUrlOverride !== undefined
+        ? baseUrlOverride.trim().replace(/\/+$/, "")
+        : getStoredApiUrl();
+    try {
+      const res = await fetch(`${base}/health`);
+      if (!res.ok) {
+        return {
+          ok: false,
+          isNexus: false,
+          message: `Health check returned HTTP ${res.status}. Make sure NEXUS AI is running at ${base || "the Vite proxy target"}.`,
+        };
+      }
+      const data = (await res.json()) as {
+        status?: string;
+        app?: string;
+        version?: string;
+        env?: string;
+      };
+      const isNexus = data.status === "ok" && data.app === "NEXUS AI";
+      if (!isNexus) {
+        return {
+          ok: false,
+          isNexus: false,
+          app: data.app,
+          message: `Connected server is not NEXUS AI (reported app: ${data.app ?? "unknown"}). Check VITE_API_PROXY_TARGET or Backend URL.`,
+        };
+      }
+      return {
+        ok: true,
+        isNexus: true,
+        app: data.app,
+        version: data.version,
+        env: data.env,
+        message: `Connected to NEXUS AI v${data.version ?? "?"} (${data.env ?? "unknown"})`,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        isNexus: false,
+        message: `Cannot reach backend: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+  },
   register: (email: string, username: string, password: string) =>
     request<User>("/api/v1/auth/register", {
       method: "POST",

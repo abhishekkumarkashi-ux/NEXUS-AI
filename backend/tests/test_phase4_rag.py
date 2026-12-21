@@ -1,10 +1,6 @@
 import pytest
-from app.core.exceptions import PrivacyViolationError
-from app.providers.llm import (
-    ExtractiveLocalLLMProvider,
-    GeminiLLMProvider,
-    OpenAICompatibleLLMProvider,
-)
+from app.engines.answer_engine import ExtractiveAnswerEngine
+from app.engines.retrieval import RetrievalCandidate
 from httpx import AsyncClient
 
 
@@ -79,27 +75,34 @@ async def _seed_vault_with_notes(client: AsyncClient) -> tuple[dict[str, str], s
     return headers, vault_id, note_ids
 
 
-def test_llm_privacy_gates_and_extractive_fallback() -> None:
-    with pytest.raises(PrivacyViolationError):
-        GeminiLLMProvider(api_key="AIza-test", privacy_mode="local_only")
-    with pytest.raises(PrivacyViolationError):
-        OpenAICompatibleLLMProvider(
-            base_url="https://api.openai.com/v1",
-            api_key="sk-test",
-            model_name="gpt-4o-mini",
-            privacy_mode="local_only",
-        )
-
-
-@pytest.mark.asyncio
-async def test_extractive_provider_cites_inline() -> None:
-    llm = ExtractiveLocalLLMProvider()
-    out = await llm.generate(
-        "SOURCES:\n[S1] Memory.md\nComposite score blends importance and recency.\n\n"
-        "QUESTION: How does composite score work?"
+def test_extractive_answer_engine_cites_inline() -> None:
+    engine = ExtractiveAnswerEngine()
+    cand = RetrievalCandidate(
+        chunk_id="chunk-1",
+        note_id="note-1",
+        relative_path="Memory.md",
+        title="Adaptive Memory",
+        heading_hierarchy="Scoring",
+        content="Composite score blends importance and recency.",
+        source_type="markdown",
+        tags=["memory"],
+        chunk_index=0,
+        vector_score=0.7,
+        keyword_score=0.9,
+        rrf_score=0.03,
+        rerank_score=0.82,
     )
-    assert "[S1]" in out
-    assert "importance" in out
+    out = engine.build_answer(
+        question="How does composite score work?",
+        rewritten_query="composite score work",
+        candidates=[cand],
+        citation_labels_by_chunk={"chunk-1": "S1"},
+    )
+    assert out.sufficient_evidence is True
+    assert out.answer_mode == "extractive"
+    assert out.answer_engine == "extractive_engine"
+    assert "[S1]" in out.answer
+    assert "importance" in out.answer
 
 
 @pytest.mark.asyncio

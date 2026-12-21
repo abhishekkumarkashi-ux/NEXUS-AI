@@ -19,8 +19,9 @@ export interface SystemStatus {
   version: string;
   environment: string;
   privacy_mode: string;
-  llm_provider: string;
-  llm_model: string;
+  answer_engine: string;
+  answer_mode: string;
+  retrieval_fusion: string;
   embedding_provider: string;
   embedding_model: string;
   embedding_dimension: number;
@@ -60,17 +61,39 @@ export interface MessageItem {
   created_at: string;
 }
 
+export interface EvidenceItem {
+  text: string;
+  kind: "prose" | "list" | "code";
+  language: string;
+  label: string;
+  note_id: string;
+  chunk_id: string;
+  relative_path: string;
+  title: string;
+  heading_hierarchy: string;
+  score: number;
+}
+
+export interface RetrievalMeta {
+  vector_search: boolean;
+  keyword_search: boolean;
+  fusion: string;
+  mode: "hybrid" | "vector" | "keyword";
+}
+
 export interface AskResponse {
   conversation_id: string;
   message_id: string;
   answer: string;
+  answer_mode: "extractive";
+  answer_engine: string;
   sufficient_evidence: boolean;
   citations: CitationItem[];
+  evidence: EvidenceItem[];
+  retrieval: RetrievalMeta;
   retrieved_facts_note: string;
   suggestions: string[];
   rewritten_query: string;
-  model_used: string;
-  fallback_used: boolean;
 }
 
 export interface MemoryItem {

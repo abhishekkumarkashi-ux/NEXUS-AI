@@ -139,4 +139,18 @@ describe("NexusApiClient", () => {
     expect(createCalls).toHaveLength(1);
     expect(askCalls).toHaveLength(2);
   });
+
+  it("verifies backend app identity in checkHealth", async () => {
+    const wrongAppClient = new NexusApiClient(
+      () => ({ ...DEFAULT_SETTINGS, backendUrl: "http://127.0.0.1:8000" }),
+      async () => ({ status: 200, text: JSON.stringify({ status: "ok", app: "AgentVCS" }) })
+    );
+    expect(await wrongAppClient.checkHealth()).toBe(false);
+
+    const nexusClient = new NexusApiClient(
+      () => ({ ...DEFAULT_SETTINGS, backendUrl: "http://127.0.0.1:8001" }),
+      async () => ({ status: 200, text: JSON.stringify({ status: "ok", app: "NEXUS AI" }) })
+    );
+    expect(await nexusClient.checkHealth()).toBe(true);
+  });
 });

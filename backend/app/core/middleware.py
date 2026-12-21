@@ -9,7 +9,7 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from app.core.config import get_settings
 
 _RATE_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
-_EXEMPT_PATHS = {"/health", "/health/ready", "/docs", "/redoc", "/openapi.json"}
+_EXEMPT_PATHS = {"/health", "/health/ready", "/readyz", "/docs", "/redoc", "/openapi.json"}
 _RATE_LIMIT_OVERRIDE: int | None = None
 
 
@@ -81,7 +81,7 @@ _SENSITIVE_KEYS = {
     "secret",
     "secret_key",
     "api_key",
-    "llm_api_key",
+    "embedding_api_key",
     "qdrant_api_key",
     "token",
     "access_token",

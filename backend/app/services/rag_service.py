@@ -1,32 +1,31 @@
+import logging
 from typing import Any
 
 from app.core.config import get_settings
-from app.core.exceptions import NotFoundError, PrivacyViolationError
+from app.core.exceptions import NotFoundError
+from app.engines.answer_engine import ExtractiveAnswerEngine, serialize_evidence_units
 from app.engines.retrieval import RetrievalCandidate, SearchMode, hybrid_retrieve
 from app.engines.vector_store import VectorStore, get_vector_store
 from app.models.core import User, Vault
 from app.models.knowledge import Note
 from app.models.workspace import Conversation, Message
-from app.providers.base import EmbeddingProvider, LLMProvider
+from app.providers.base import EmbeddingProvider
 from app.providers.embedding import get_embedding_provider
-from app.providers.llm import ExtractiveLocalLLMProvider, get_llm_provider
 from app.schemas.rag import (
     AskResponse,
     CitationItem,
+    EvidenceSentenceItem,
+    RetrievalMeta,
     SearchFilters,
     SearchHitResponse,
     SearchResponse,
+    SubquestionCoverageItem,
 )
 from app.services.workspace_service import get_user_note_or_404, get_user_vault_or_404
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-_SYSTEM_PROMPT = (
-    "You are NEXUS AI, a grounded personal knowledge assistant. "
-    "Answer strictly from the provided vault sources [S1], [S2], etc. "
-    "Cite supporting sources inline like [S1]. Never invent facts or note names. "
-    "If evidence is insufficient, state that clearly."
-)
+logger = logging.getLogger("nexus.rag.service")
 
 
 def _filters_to_dict(filters: SearchFilters | None) -> dict[str, Any] | None:
@@ -34,6 +33,15 @@ def _filters_to_dict(filters: SearchFilters | None) -> dict[str, Any] | None:
         return None
     data = filters.model_dump(exclude_none=True)
     return data if data else None
+
+
+def _build_retrieval_meta(mode: SearchMode) -> RetrievalMeta:
+    return RetrievalMeta(
+        vector_search=mode in ("hybrid", "vector"),
+        keyword_search=mode in ("hybrid", "keyword"),
+        fusion="rrf" if mode == "hybrid" else mode,
+        mode=mode,
+    )
 
 
 async def search_vault(
@@ -194,26 +202,6 @@ async def _verify_citations(
     return citations
 
 
-def _assemble_context_prompt(question: str, citations: list[CitationItem], candidates: list[RetrievalCandidate]) -> str:
-    by_chunk = {c.chunk_id: c for c in candidates}
-    parts: list[str] = []
-    token_budget = 2800
-    used_tokens = 0
-    for cit in citations:
-        cand = by_chunk.get(cit.chunk_id)
-        text = cand.expanded_context if cand else cit.excerpt
-        est_tokens = max(1, len(text.split()))
-        if used_tokens + est_tokens > token_budget and parts:
-            break
-        used_tokens += est_tokens
-        header = f"[{cit.label}] {cit.relative_path}"
-        if cit.heading_hierarchy:
-            header += f" ({cit.heading_hierarchy})"
-        parts.append(f"{header}\n{text}")
-    context = "\n\n".join(parts)
-    return f"SOURCES:\n{context}\n\nQUESTION: {question}"
-
-
 async def ask_question(
     db: AsyncSession,
     user: User,
@@ -225,14 +213,16 @@ async def ask_question(
     min_evidence_score: float = 0.18,
     embedding_provider: EmbeddingProvider | None = None,
     vector_store: VectorStore | None = None,
-    llm_provider: LLMProvider | None = None,
+    answer_engine: ExtractiveAnswerEngine | None = None,
 ) -> AskResponse:
     conv = await get_user_conversation_or_404(db, conversation_id, user)
     settings = get_settings()
     embedder = embedding_provider or get_embedding_provider(settings)
     store = vector_store or get_vector_store(settings)
+    engine = answer_engine or ExtractiveAnswerEngine()
+    retrieval_meta = _build_retrieval_meta(mode)
 
-    # Pull recent user messages for follow-up query rewriting
+    # Pull recent user messages BEFORE persisting current turn for explicit follow-up detection
     prev_user_msgs = (
         await db.execute(
             select(Message.content)
@@ -277,91 +267,106 @@ async def ask_question(
         if ranked and best_score >= min_evidence_score
         else []
     )
-    if not ranked or best_score < min_evidence_score or not citations:
-        answer = (
-            "Insufficient evidence in your vault to answer this question reliably. "
-            "Try indexing more relevant notes or broadening your query."
+    verified_labels_by_chunk = {cit.chunk_id: cit.label for cit in citations}
+    verified_candidates = [c for c in ranked if c.chunk_id in verified_labels_by_chunk]
+
+    result = engine.build_answer(
+        question=question,
+        rewritten_query=plan.rewritten_query,
+        candidates=verified_candidates,
+        citation_labels_by_chunk=verified_labels_by_chunk,
+    )
+
+    if not result.sufficient_evidence:
+        citations = []
+
+    serialized_evidence = serialize_evidence_units(result.evidence)
+    coverage_items = [
+        SubquestionCoverageItem(
+            subquestion=c.subquestion,
+            covered=c.covered,
+            citation_labels=c.citation_labels,
+            best_overlap=c.best_overlap,
         )
-        assistant_msg = Message(
-            conversation_id=conv.id,
-            role="assistant",
-            content=answer,
-            citations_json=[],
-            metadata_json={
-                "sufficient_evidence": False,
+        for c in result.subquestion_coverage
+    ]
+
+    logger.info(
+        "rag.ask_decision",
+        extra={
+            "extra_data": {
+                "conversation_id": conv.id,
+                "vault_id": conv.vault_id,
+                "mode": mode,
+                "question": question[:200],
+                "rewritten_query": plan.rewritten_query[:200],
+                "followup_context_used": plan.followup_context_used,
+                "embedding_provider": embedder.model_name,
+                "embedding_dimension": getattr(embedder, "dimension", None),
+                "retrieved_count": len(ranked),
                 "best_score": best_score,
-                "rewritten_query": plan.rewritten_query,
-                "model_used": "none",
-                "fallback_used": False,
-            },
-        )
-        db.add(assistant_msg)
-        await db.flush()
-        return AskResponse(
-            conversation_id=conv.id,
-            message_id=assistant_msg.id,
-            answer=answer,
-            sufficient_evidence=False,
-            citations=[],
-            retrieved_facts_note="No retrieved vault facts met the minimum evidence threshold.",
-            suggestions=[
-                "Add or reindex notes covering this topic.",
-                "Try keyword or hybrid search with broader terms.",
-            ],
-            rewritten_query=plan.rewritten_query,
-            model_used="none",
-            fallback_used=False,
-        )
-
-    prompt = _assemble_context_prompt(question, citations, ranked)
-
-    fallback_used = False
-    model_used = "extractive_local"
-    try:
-        llm = llm_provider or get_llm_provider(settings)
-        model_used = llm.model_name
-        answer = await llm.generate(prompt=prompt, system_prompt=_SYSTEM_PROMPT)
-        if not answer.strip():
-            raise RuntimeError("Empty LLM response")
-    except PrivacyViolationError:
-        raise
-    except Exception:
-        fallback_llm = ExtractiveLocalLLMProvider()
-        answer = await fallback_llm.generate(prompt=prompt, system_prompt=_SYSTEM_PROMPT)
-        model_used = fallback_llm.model_name
-        fallback_used = True
+                "min_evidence_score": min_evidence_score,
+                "sufficient_evidence": result.sufficient_evidence,
+                "answer_mode": result.answer_mode,
+                "answer_engine": result.answer_engine,
+                "citations": [
+                    {"label": c.label, "title": c.title, "chunk_id": c.chunk_id, "score": c.score}
+                    for c in citations
+                ],
+                "evidence_count": len(result.evidence),
+            }
+        },
+    )
 
     assistant_msg = Message(
         conversation_id=conv.id,
         role="assistant",
-        content=answer,
+        content=result.answer,
         citations_json=[c.model_dump() for c in citations],
         metadata_json={
-            "sufficient_evidence": True,
+            "sufficient_evidence": result.sufficient_evidence,
             "best_score": best_score,
             "rewritten_query": plan.rewritten_query,
-            "model_used": model_used,
-            "fallback_used": fallback_used,
+            "answer_mode": result.answer_mode,
+            "answer_engine": result.answer_engine,
+            "retrieval": retrieval_meta.model_dump(),
+            "evidence_count": len(result.evidence),
         },
     )
     db.add(assistant_msg)
     await db.flush()
 
-    suggestions = [
-        f"Review related sections in '{citations[0].title}'."
-        if citations
-        else "Explore related notes in the knowledge graph."
-    ]
+    if result.sufficient_evidence:
+        retrieved_note = (
+            "Answer assembled deterministically from verified cited vault passages; "
+            "no generative LLM was used."
+        )
+        suggestions = [
+            f"Review related sections in '{citations[0].title}'."
+            if citations
+            else "Explore related notes in the knowledge graph."
+        ]
+    else:
+        retrieved_note = result.explanation or (
+            "No retrieved vault passages met the minimum evidence threshold."
+        )
+        suggestions = [
+            "Add or reindex notes covering this topic.",
+            "Try keyword or hybrid search with broader terms.",
+        ]
 
     return AskResponse(
         conversation_id=conv.id,
         message_id=assistant_msg.id,
-        answer=answer,
-        sufficient_evidence=True,
+        answer=result.answer,
+        answer_mode="extractive",
+        answer_engine=result.answer_engine,
+        sufficient_evidence=result.sufficient_evidence,
         citations=citations,
-        retrieved_facts_note="Answer synthesized strictly from cited vault sources; suggestions are listed separately.",
+        evidence=[EvidenceSentenceItem.model_validate(item) for item in serialized_evidence],
+        subquestion_coverage=coverage_items,
+        retrieval=retrieval_meta,
+        retrieved_facts_note=retrieved_note,
         suggestions=suggestions,
         rewritten_query=plan.rewritten_query,
-        model_used=model_used,
-        fallback_used=fallback_used,
     )

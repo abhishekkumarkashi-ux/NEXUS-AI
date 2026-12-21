@@ -170,19 +170,19 @@ def get_embedding_provider(settings: Settings | None = None) -> EmbeddingProvide
         return LocalHashEmbeddingProvider(dimension=cfg.embedding_dimension)
     if cfg.embedding_provider == "ollama":
         return OllamaEmbeddingProvider(
-            base_url=cfg.llm_base_url,
+            base_url=cfg.embedding_base_url,
             model_name=cfg.embedding_model,
             dimension=cfg.embedding_dimension,
-            timeout_seconds=cfg.llm_timeout_seconds,
+            timeout_seconds=cfg.embedding_timeout_seconds,
             privacy_mode=cfg.privacy_mode,
         )
     if cfg.embedding_provider == "openai_compatible":
         return OpenAICompatibleEmbeddingProvider(
-            base_url=cfg.llm_base_url,
-            api_key=cfg.llm_api_key,
+            base_url=cfg.embedding_base_url,
+            api_key=cfg.embedding_api_key,
             model_name=cfg.embedding_model,
             dimension=cfg.embedding_dimension,
-            timeout_seconds=cfg.llm_timeout_seconds,
+            timeout_seconds=cfg.embedding_timeout_seconds,
             privacy_mode=cfg.privacy_mode,
         )
     return SentenceTransformersEmbeddingProvider(model_name=cfg.embedding_model)

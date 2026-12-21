@@ -45,13 +45,23 @@ export function AgentsPage({ vaultId }: { vaultId: string }) {
   };
 
   const decide = async (actionId: string, decision: "approved" | "rejected") => {
-    await api.decideApproval(actionId, decision);
-    await load();
+    setError("");
+    try {
+      await api.decideApproval(actionId, decision);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
   };
 
   const cancel = async (runId: string) => {
-    await api.cancelRun(runId);
-    await load();
+    setError("");
+    try {
+      await api.cancelRun(runId);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
   };
 
   return (

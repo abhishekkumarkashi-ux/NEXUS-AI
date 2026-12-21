@@ -24,12 +24,11 @@ Open `http://localhost:5173`, register an account, sign in, and create your firs
 5. Click **Check Health** and open the NEXUS AI sidebar.
 
 ## 4. Recommended Workflow
-1. Sync your vault notes (automatic via vault listeners or command **Run Incremental Vault Sync**).
-2. Index notes via `POST /api/v1/vaults/{vault_id}/ingest/reindex-all`.
-3. Ask grounded questions in **AI Assistant** or the Obsidian sidebar (**Ask About Current Note** / **Ask About Selected Text**).
-4. Extract memories & knowledge graph using the **Agent Center** (`memory` and `knowledge_graph` agents).
-5. Review conflicts, knowledge gaps, and consolidations in **Knowledge Health**.
-6. Approve or reject proposed agent actions from the **Approval Queue** or Obsidian sidebar.
+1. Sync your vault notes (automatic via vault listeners or command **Run Incremental Vault Sync** — sync immediately chunks and embeds notes using `local_hash` 384d embeddings).
+2. Ask grounded questions in **Knowledge Assistant** or the Obsidian sidebar (**Ask About Current Note** / **Ask About Selected Text**). Answers are assembled deterministically in **Extractive Mode** from verified vault passages with zero generative LLM calls.
+3. Extract memories & knowledge graph using the **Agent Center** (`memory` and `knowledge_graph` agents).
+4. Review conflicts, knowledge gaps, and consolidations in **Knowledge Health**.
+5. Approve or reject proposed agent actions from the **Approval Queue** or Obsidian sidebar.
 
 ## 5. Backups & Data Governance
 - Create a backup snapshot: `POST /api/v1/admin/backup` (stored in `data/backups/`).

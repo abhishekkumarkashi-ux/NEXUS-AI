@@ -69,8 +69,8 @@ export class NexusApiClient {
 
   async checkHealth(): Promise<boolean> {
     try {
-      const data = await this.requestJson<{ status: string }>("GET", "/health");
-      return data.status === "ok";
+      const data = await this.requestJson<{ status: string; app?: string }>("GET", "/health");
+      return data.status === "ok" && data.app === "NEXUS AI";
     } catch {
       return false;
     }
@@ -137,6 +137,7 @@ export class NexusApiClient {
 
   async askVault(question: string): Promise<{
     answer: string;
+    answer_mode?: string;
     sufficient_evidence: boolean;
     citations: { label: string; relative_path: string; score: number }[];
   }> {

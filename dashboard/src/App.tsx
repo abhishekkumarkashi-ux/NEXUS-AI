@@ -11,7 +11,7 @@ import {
   Settings,
   Sun,
 } from "lucide-react";
-import { api, getStoredToken, setStoredToken } from "./api";
+import { api, getStoredToken, setStoredToken, setUnauthorizedHandler } from "./api";
 import { AgentsPage } from "./pages/AgentsPage";
 import { AssistantPage } from "./pages/AssistantPage";
 import { GraphPage } from "./pages/GraphPage";
@@ -55,6 +55,8 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [newVaultName, setNewVaultName] = useState("");
   const [error, setError] = useState("");
+  const [vaultError, setVaultError] = useState("");
+  const [backendWarning, setBackendWarning] = useState("");
   const [booting, setBooting] = useState(true);
 
   useEffect(() => {
@@ -66,16 +68,35 @@ export default function App() {
     setUser(me);
     const list = await api.listVaults();
     setVaults(list);
-    if (list.length > 0 && !vaultId) setVaultId(list[0].id);
+    setVaultId((prev) => (list.some((v) => v.id === prev) ? prev : list[0]?.id ?? ""));
   };
 
   useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setUser(null);
+      setVaults([]);
+      setVaultId("");
+      setError("Session expired. Please sign in again.");
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
+  useEffect(() => {
     if (!getStoredToken()) {
+      void api.checkHealth().then((h) => {
+        if (!h.ok) setBackendWarning(h.message);
+        else setBackendWarning("");
+      });
       setBooting(false);
       return;
     }
     void loadWorkspace()
-      .catch(() => setStoredToken(""))
+      .catch(() => {
+        setStoredToken("");
+        void api.checkHealth().then((h) => {
+          if (!h.ok) setBackendWarning(h.message);
+        });
+      })
       .finally(() => setBooting(false));
   }, []);
 
@@ -88,6 +109,7 @@ export default function App() {
       }
       const res = await api.login(email.trim(), password);
       setStoredToken(res.access_token);
+      setBackendWarning("");
       await loadWorkspace();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -97,10 +119,15 @@ export default function App() {
   const handleCreateVault = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newVaultName.trim()) return;
-    const v = await api.createVault(newVaultName.trim());
-    setVaults([v, ...vaults]);
-    setVaultId(v.id);
-    setNewVaultName("");
+    setVaultError("");
+    try {
+      const v = await api.createVault(newVaultName.trim());
+      setVaults([v, ...vaults]);
+      setVaultId(v.id);
+      setNewVaultName("");
+    } catch (err) {
+      setVaultError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const handleLogout = () => {
@@ -133,18 +160,29 @@ export default function App() {
           <div className="flex gap-2 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
             <button
               className={`flex-1 rounded py-1.5 text-sm font-medium ${authMode === "login" ? "bg-white text-slate-900 shadow dark:bg-slate-950 dark:text-white" : ""}`}
-              onClick={() => setAuthMode("login")}
+              onClick={() => {
+                setAuthMode("login");
+                setError("");
+              }}
             >
               Sign In
             </button>
             <button
               className={`flex-1 rounded py-1.5 text-sm font-medium ${authMode === "register" ? "bg-white text-slate-900 shadow dark:bg-slate-950 dark:text-white" : ""}`}
-              onClick={() => setAuthMode("register")}
+              onClick={() => {
+                setAuthMode("register");
+                setError("");
+              }}
             >
               Register
             </button>
           </div>
 
+          {backendWarning && (
+            <div className="rounded-lg bg-amber-500/10 p-2.5 text-xs text-amber-400">
+              {backendWarning}
+            </div>
+          )}
           {error && <div className="rounded-lg bg-rose-500/10 p-2.5 text-xs text-rose-400">{error}</div>}
 
           <form onSubmit={handleAuth} className="space-y-3">
@@ -236,12 +274,22 @@ export default function App() {
       </aside>
 
       <main className="flex-1 overflow-y-auto p-6">
-        {!vaultId ? (
+        {page === "settings" ? (
+          <SettingsPage
+            dark={dark}
+            vaultId={vaultId}
+            onToggleTheme={() => setDark(!dark)}
+            onLogout={handleLogout}
+          />
+        ) : !vaultId ? (
           <div className="mx-auto mt-16 max-w-md nexus-card space-y-4 p-6">
             <h2 className="text-lg font-semibold">Create Your First Vault</h2>
             <p className="text-sm text-slate-500">
               Register a vault matching your Obsidian workspace to start syncing and indexing.
             </p>
+            {vaultError && (
+              <div className="rounded-lg bg-rose-500/10 p-2.5 text-xs text-rose-400">{vaultError}</div>
+            )}
             <form onSubmit={handleCreateVault} className="space-y-3">
               <input
                 className="nexus-input"
@@ -251,6 +299,9 @@ export default function App() {
               />
               <button type="submit" className="nexus-btn w-full">Create Vault</button>
             </form>
+            <button className="nexus-btn-secondary w-full text-xs text-rose-400" onClick={handleLogout}>
+              Sign Out
+            </button>
           </div>
         ) : page === "overview" ? (
           <OverviewPage vaultId={vaultId} />
@@ -264,14 +315,8 @@ export default function App() {
           <AgentsPage vaultId={vaultId} />
         ) : page === "health" ? (
           <HealthPage vaultId={vaultId} />
-        ) : page === "projects" ? (
-          <ProjectsPage vaultId={vaultId} />
         ) : (
-          <SettingsPage
-            dark={dark}
-            onToggleTheme={() => setDark(!dark)}
-            onLogout={handleLogout}
-          />
+          <ProjectsPage vaultId={vaultId} />
         )}
       </main>
     </div>

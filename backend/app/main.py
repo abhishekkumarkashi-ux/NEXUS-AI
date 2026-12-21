@@ -55,15 +55,16 @@ def create_app() -> FastAPI:
             "env": settings.app_env,
         }
 
-    @app.get("/health/ready", tags=["Health"])
-    async def health_ready(db: AsyncSession = Depends(get_db)) -> JSONResponse:
+    async def _check_readiness(db: AsyncSession) -> JSONResponse:
         try:
             await db.execute(text("SELECT 1"))
+            await db.execute(text("SELECT 1 FROM users LIMIT 1"))
             return JSONResponse(
                 status_code=status.HTTP_200_OK,
                 content={
                     "status": "ready",
                     "database": "connected",
+                    "schema": "initialized",
                     "app": settings.app_name,
                     "privacy_mode": settings.privacy_mode,
                 },
@@ -77,6 +78,14 @@ def create_app() -> FastAPI:
                     "app": settings.app_name,
                 },
             )
+
+    @app.get("/health/ready", tags=["Health"])
+    async def health_ready(db: AsyncSession = Depends(get_db)) -> JSONResponse:
+        return await _check_readiness(db)
+
+    @app.get("/readyz", tags=["Health"])
+    async def readyz(db: AsyncSession = Depends(get_db)) -> JSONResponse:
+        return await _check_readiness(db)
 
     return app
 

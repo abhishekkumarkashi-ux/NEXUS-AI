@@ -8,7 +8,7 @@ from app.db.base import utc_now
 from app.engines.vector_store import get_vector_store
 from app.models.agents import AgentAction, AgentRun
 from app.models.core import AuditLog, User, Vault
-from app.models.knowledge import Note, NoteVersion
+from app.models.knowledge import Chunk, Note, NoteVersion
 from app.models.memory import Memory, MemoryReview
 from app.schemas.sync import (
     SidebarSuggestionItem,
@@ -17,6 +17,7 @@ from app.schemas.sync import (
     SyncEventResponse,
     SyncStatusResponse,
 )
+from app.services import ingestion_service
 from app.services.auth_service import record_audit
 from app.services.workspace_service import (
     compute_content_hash,
@@ -157,7 +158,7 @@ async def process_sync_event(
                 status="active",
                 source_type="markdown",
                 file_mtime=event.file_mtime,
-                last_indexed_at=now,
+                last_indexed_at=None,
             )
             db.add(note)
             await db.flush()
@@ -170,6 +171,7 @@ async def process_sync_event(
                     change_summary="Synced initial version from Obsidian",
                 )
             )
+            await ingestion_service.index_note(db, user, note, force=True)
             target_vault.last_synced_at = now
             target_vault.sync_status = "idle"
             await record_audit(
@@ -187,7 +189,7 @@ async def process_sync_event(
                 relative_path=safe_path,
                 content_hash=computed_hash,
                 version_number=1,
-                message="Note created and synced",
+                message="Note created, synced, and indexed",
             )
 
         # Existing note: check if content & status actually changed
@@ -197,6 +199,12 @@ async def process_sync_event(
             existing.frontmatter_json = merged_fm
             existing.tags_json = merged_tags
             target_vault.last_synced_at = now
+            # Repair previously synced notes that were never chunked/embedded
+            existing_chunk_count = (
+                await db.execute(select(func.count(Chunk.id)).where(Chunk.note_id == existing.id))
+            ).scalar_one() or 0
+            if content.strip() and existing_chunk_count == 0:
+                await ingestion_service.index_note(db, user, existing, force=True)
             ver = await _latest_version_number(db, existing.id)
             await record_audit(
                 db,
@@ -224,7 +232,7 @@ async def process_sync_event(
         existing.word_count = count_words(content)
         existing.status = "active"
         existing.file_mtime = event.file_mtime
-        # Clear last_indexed_at & stale vectors so ingestion re-embeds updated content
+        # Clear last_indexed_at & stale vectors then immediately re-index updated content
         existing.last_indexed_at = None
         get_vector_store().delete_by_note(vault_id, existing.id)
         next_ver = await _next_version_number(db, existing.id)
@@ -237,6 +245,7 @@ async def process_sync_event(
                 change_summary="Restored and synced" if was_deleted else "Synced modification",
             )
         )
+        await ingestion_service.index_note(db, user, existing, force=True)
         target_vault.last_synced_at = now
         target_vault.sync_status = "idle"
         await record_audit(
@@ -254,7 +263,7 @@ async def process_sync_event(
             relative_path=safe_path,
             content_hash=computed_hash,
             version_number=next_ver,
-            message="Note updated and version recorded",
+            message="Note updated, version recorded, and re-indexed",
         )
 
     if event.event_type == "rename":
@@ -413,11 +422,20 @@ async def get_sync_status(db: AsyncSession, user: User, vault_id: str) -> SyncSt
         )
     ).scalar_one()
 
+    indexed_notes_count = (
+        await db.execute(
+            select(func.count(func.distinct(Chunk.note_id)))
+            .join(Note, Chunk.note_id == Note.id)
+            .where(Note.vault_id == vault_id, Note.status == "active")
+        )
+    ).scalar_one()
+
     return SyncStatusResponse(
         vault_id=vault.id,
         sync_status=vault.sync_status,
         last_synced_at=vault.last_synced_at,
         active_notes=counts.get("active", 0),
+        indexed_notes=indexed_notes_count or 0,
         deleted_notes=counts.get("deleted", 0),
         error_notes=counts.get("error", 0),
         total_versions=versions_count or 0,

@@ -42,7 +42,10 @@ def _validate_backup_filename(filename: str, bdir: Path) -> Path:
         raise BadRequestError("Invalid backup filename")
     if not _SAFE_BACKUP_NAME_RE.match(filename):
         raise BadRequestError("Backup filename must match safe pattern ending in .db")
-    candidate = (bdir / filename).resolve()
+    raw_candidate = bdir / filename
+    if raw_candidate.is_symlink():
+        raise BadRequestError("Symlink backup files are not allowed")
+    candidate = raw_candidate.resolve()
     if candidate.parent != bdir.resolve():
         raise BadRequestError("Backup path escapes backup directory")
     return candidate

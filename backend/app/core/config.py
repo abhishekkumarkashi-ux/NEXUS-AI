@@ -56,19 +56,15 @@ class Settings(BaseSettings):
     # Vault
     default_vault_path: str = ""
 
-    # LLM Provider
-    llm_provider: Literal["ollama", "openai_compatible", "gemini", "none"] = "ollama"
-    llm_model: str = "llama3.2"
-    llm_base_url: str = "http://127.0.0.1:11434"
-    llm_api_key: str = ""
-    llm_timeout_seconds: int = 60
-
-    # Embedding Provider
+    # Embedding Provider (independent of answer generation — NEXUS AI uses extractive answering)
     embedding_provider: Literal[
         "sentence_transformers", "ollama", "openai_compatible", "local_hash"
     ] = "local_hash"
     embedding_model: str = "all-MiniLM-L6-v2"
     embedding_dimension: int = 384
+    embedding_base_url: str = "http://127.0.0.1:11434"
+    embedding_api_key: str = ""
+    embedding_timeout_seconds: int = 60
 
     # Ingestion & Memory Defaults
     chunk_size_tokens: int = 512

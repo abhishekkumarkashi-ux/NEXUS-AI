@@ -13,15 +13,20 @@ export function AssistantPage({ vaultId }: { vaultId: string }) {
   const [error, setError] = useState("");
 
   const loadConversations = async () => {
-    const list = await api.listConversations(vaultId);
-    setConversations(list);
-    setActiveId(list.length > 0 ? list[0].id : "");
-    if (list.length === 0) setMessages([]);
+    try {
+      const list = await api.listConversations(vaultId);
+      setConversations(list);
+      setActiveId(list.length > 0 ? list[0].id : "");
+      if (list.length === 0) setMessages([]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   useEffect(() => {
     setActiveId("");
     setMessages([]);
+    setError("");
     void loadConversations();
   }, [vaultId]);
 
@@ -30,14 +35,22 @@ export function AssistantPage({ vaultId }: { vaultId: string }) {
       setMessages([]);
       return;
     }
-    void api.listMessages(activeId).then(setMessages);
+    void api
+      .listMessages(activeId)
+      .then(setMessages)
+      .catch((err) => setError(err instanceof Error ? err.message : String(err)));
   }, [activeId]);
 
   const startConversation = async () => {
-    const conv = await api.createConversation(vaultId, `Chat ${conversations.length + 1}`);
-    setConversations([conv, ...conversations]);
-    setActiveId(conv.id);
-    setMessages([]);
+    setError("");
+    try {
+      const conv = await api.createConversation(vaultId, `Chat ${conversations.length + 1}`);
+      setConversations([conv, ...conversations]);
+      setActiveId(conv.id);
+      setMessages([]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const handleAsk = async (e: React.FormEvent) => {
@@ -93,8 +106,14 @@ export function AssistantPage({ vaultId }: { vaultId: string }) {
       </div>
 
       <div className="nexus-card flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between border-b border-slate-200 pb-3 dark:border-slate-800">
-          <h1 className="text-lg font-semibold">AI Assistant (Evidence-Backed RAG)</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3 dark:border-slate-800">
+          <div className="flex items-center gap-2">
+            <h1 className="text-lg font-semibold">Knowledge Assistant</h1>
+            <Badge tone="green">Extractive Mode</Badge>
+            <Badge tone="indigo">
+              {mode === "hybrid" ? "Hybrid (RRF)" : mode === "vector" ? "Vector" : "BM25"}
+            </Badge>
+          </div>
           <select
             className="nexus-input w-auto py-1"
             value={mode}
@@ -120,6 +139,16 @@ export function AssistantPage({ vaultId }: { vaultId: string }) {
                 }`}
               >
                 <div className="whitespace-pre-wrap">{m.content}</div>
+                {m.role === "assistant" && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                    <Badge tone="slate">Extractive</Badge>
+                    <Badge tone={m.metadata_json?.sufficient_evidence === false ? "amber" : "green"}>
+                      {m.metadata_json?.sufficient_evidence === false
+                        ? "Insufficient Evidence"
+                        : "Verified Vault Evidence"}
+                    </Badge>
+                  </div>
+                )}
                 {m.citations_json && m.citations_json.length > 0 && (
                   <div className="mt-3 space-y-1.5 border-t border-slate-200 pt-2 dark:border-slate-800">
                     <div className="text-xs font-semibold text-slate-500">Verified Citations</div>

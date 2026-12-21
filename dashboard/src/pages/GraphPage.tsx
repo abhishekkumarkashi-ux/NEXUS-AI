@@ -8,29 +8,46 @@ export function GraphPage({ vaultId }: { vaultId: string }) {
   const [selectedEdge, setSelectedEdge] = useState<RelationshipItem | null>(null);
   const [selectedNode, setSelectedNode] = useState<EntityItem | null>(null);
   const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
 
   const load = async (entityId?: string) => {
-    setGraph(await api.getSubgraph(vaultId, entityId));
+    try {
+      setError("");
+      setGraph(await api.getSubgraph(vaultId, entityId));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   useEffect(() => {
     setSelectedNode(null);
     setSelectedEdge(null);
+    setNotice("");
     void load();
   }, [vaultId]);
 
   const extractVault = async () => {
-    const res = await api.extractGraphVault(vaultId);
-    setNotice(
-      `Extracted ${res.notes_processed} note(s): +${res.entities_created} entities, +${res.relationships_created} relationships.`
-    );
-    await load();
+    try {
+      setError("");
+      const res = await api.extractGraphVault(vaultId);
+      setNotice(
+        `Extracted ${res.notes_processed} note(s): +${res.entities_created} entities, +${res.relationships_created} relationships.`
+      );
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const updateEdge = async (edge: RelationshipItem, status: "verified" | "rejected") => {
-    await api.updateRelationship(edge.id, status);
-    setSelectedEdge(null);
-    await load(selectedNode?.id);
+    try {
+      setError("");
+      await api.updateRelationship(edge.id, status);
+      setSelectedEdge(null);
+      await load(selectedNode?.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const positions = useMemo(() => {
@@ -76,6 +93,7 @@ export function GraphPage({ vaultId }: { vaultId: string }) {
         </div>
       </div>
 
+      {error && <div className="rounded-lg bg-rose-500/10 p-2.5 text-sm text-rose-400">{error}</div>}
       {notice && <div className="rounded-lg bg-emerald-500/10 p-2.5 text-sm text-emerald-400">{notice}</div>}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">

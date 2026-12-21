@@ -92,14 +92,45 @@ class MessageResponse(BaseModel):
     created_at: datetime
 
 
+class EvidenceSentenceItem(BaseModel):
+    text: str
+    kind: Literal["prose", "list", "code"] = "prose"
+    language: str = ""
+    label: str
+    note_id: str
+    chunk_id: str
+    relative_path: str
+    title: str
+    heading_hierarchy: str = ""
+    score: float
+    score_breakdown: dict[str, float] = Field(default_factory=dict)
+
+
+class SubquestionCoverageItem(BaseModel):
+    subquestion: str
+    covered: bool
+    citation_labels: list[str] = Field(default_factory=list)
+    best_overlap: float = 0.0
+
+
+class RetrievalMeta(BaseModel):
+    vector_search: bool
+    keyword_search: bool
+    fusion: str = "rrf"
+    mode: Literal["hybrid", "vector", "keyword"] = "hybrid"
+
+
 class AskResponse(BaseModel):
     conversation_id: str
     message_id: str
     answer: str
+    answer_mode: Literal["extractive"] = "extractive"
+    answer_engine: str = "extractive_engine"
     sufficient_evidence: bool
     citations: list[CitationItem]
+    evidence: list[EvidenceSentenceItem] = Field(default_factory=list)
+    subquestion_coverage: list[SubquestionCoverageItem] = Field(default_factory=list)
+    retrieval: RetrievalMeta
     retrieved_facts_note: str
     suggestions: list[str]
     rewritten_query: str
-    model_used: str
-    fallback_used: bool

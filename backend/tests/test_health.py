@@ -38,6 +38,11 @@ async def test_system_status_requires_auth_and_hides_secrets(client: AsyncClient
     assert res.status_code == 200
     body = res.json()
     assert body["privacy_mode"] == "local_only"
+    assert body["answer_mode"] == "extractive"
+    assert body["answer_engine"] == "extractive_engine"
+    assert body["retrieval_fusion"] == "rrf"
+    assert "llm_provider" not in body
+    assert "llm_model" not in body
     assert "secret_key" not in body
-    assert "llm_api_key" not in body
+    assert "embedding_api_key" not in body
     assert "qdrant_api_key" not in body

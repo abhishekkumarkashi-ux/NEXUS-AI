@@ -28,3 +28,20 @@ Statuses: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `TESTING` | `COMPLETED`
 | P10-01 | 10 | Security hardening, rate limit, backup & export | P9-01 | COMPLETED | Security, path-traversal, backup tests pass |
 | P11-01 | 11 | Full test suite & reproducible benchmark report | P10-01 | COMPLETED | Benchmark compares baseline vs NEXUS |
 | P12-01 | 12 | Docker Compose, scripts, README, final release | P11-01 | COMPLETED | Fresh install & build verified |
+| AUD-01 | Audit | Project discovery, reproduce Issues A–D, write audit doc | P12-01 | COMPLETED | `docs/COMPLETE_PROJECT_AUDIT.md` |
+| AUD-02 | Audit | Harden `/readyz` + `/health/ready` schema check & symlink check | AUD-01 | COMPLETED | 503 on blank DB; 200 on initialized DB |
+| AUD-03 | Audit | Restore safe `.env.example` placeholder (no leaked secret) | AUD-01 | COMPLETED | Diff checked without exposing secret |
+| AUD-04 | Audit | Parameterize Docker ports & add nginx `/readyz` proxy | AUD-01 | COMPLETED | `docker compose config --quiet` exit 0 |
+| AUD-05 | Audit | Repair dashboard Vite proxy, 422/401 handling, UI errors, pairing UI | AUD-01 | COMPLETED | `tsc` + `vite build` + live proxy 401 verified |
+| AUD-06 | Audit | Harden Obsidian plugin identity check, rename & batch result guards | AUD-01 | COMPLETED | `tsc` + 9/9 Vitest + `esbuild` OK |
+| AUD-07 | Audit | Inventory & test all 83 FastAPI routes (`test_api_audit.py`) | AUD-02 | COMPLETED | `docs/API_ENDPOINT_AUDIT.md` |
+| AUD-08 | Audit | Live API smoke test (`scripts/smoke_test.py`) on port `8001` | AUD-02 | COMPLETED | 21 PASS, 0 FAIL, 1 BLOCKED |
+| AUD-09 | Audit | Live Obsidian Desktop GUI pairing & sync check | AUD-06 | UNVERIFIED | Requires user-chosen vault in Obsidian GUI |
+| AUD-10 | Audit | Live external LLM (Ollama/Gemini/OpenAI) & remote Qdrant tests | AUD-08 | BLOCKED | Not installed / no credentials provided |
+| BUG-01 | Bugfix | Fix `sync_service.py` stamping `last_indexed_at` without chunking/embedding | AUD-07 | COMPLETED | `test_rag_repetition_regression.py` + live vault backfill |
+| BUG-02 | Bugfix | Fix conversation topic bleed & bogus plurals in `retrieval.py` | BUG-01 | COMPLETED | Standalone short queries stay isolated |
+| BUG-03 | Bugfix | Add structured RAG debug logs, `indexed_notes`, & LLM error fallback badge | BUG-01 | COMPLETED | `ruff`, full `pytest`, dashboard & plugin builds pass |
+| EXT-01 | Migration | Audit & remove all generative LLM providers/configs/protocols | BUG-03 | COMPLETED | `llm.py` deleted; 0 runtime LLM refs remain |
+| EXT-02 | Migration | Build standalone `ExtractiveAnswerEngine` & refactor RAG pipeline/schemas | EXT-01 | COMPLETED | Deterministic, code-preserving, comparison & multi-part |
+| EXT-03 | Migration | Update dashboard, plugin, Docker Compose, scripts, and docs | EXT-02 | COMPLETED | Builds & `docker compose config --quiet` exit `0` |
+| EXT-04 | Migration | Add extractive & zero-outbound-HTTP model-independence tests | EXT-02 | COMPLETED | `58 passed, 1 skipped` (`pytest`), `9/9` plugin Vitest |
