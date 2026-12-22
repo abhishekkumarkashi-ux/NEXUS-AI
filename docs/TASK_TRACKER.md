@@ -45,3 +45,9 @@ Statuses: `NOT_STARTED` | `IN_PROGRESS` | `BLOCKED` | `TESTING` | `COMPLETED`
 | EXT-02 | Migration | Build standalone `ExtractiveAnswerEngine` & refactor RAG pipeline/schemas | EXT-01 | COMPLETED | Deterministic, code-preserving, comparison & multi-part |
 | EXT-03 | Migration | Update dashboard, plugin, Docker Compose, scripts, and docs | EXT-02 | COMPLETED | Builds & `docker compose config --quiet` exit `0` |
 | EXT-04 | Migration | Add extractive & zero-outbound-HTTP model-independence tests | EXT-02 | COMPLETED | `58 passed, 1 skipped` (`pytest`), `9/9` plugin Vitest |
+| CA-01 | Chat Archive | Architecture compatibility audit & Alembic queue table migration | EXT-04 | COMPLETED | `alembic` round-trip exit `0` (`a1b2c3d4e5f6`) |
+| CA-02 | Chat Archive | Backend `chat_archive` package (capture/pending/ack/status/retry/delete/import) | CA-01 | COMPLETED | `61 passed, 1 skipped` (`pytest`), payload cleared on ack |
+| CA-03 | Chat Archive | MV3 browser extension + 4 adapters (ChatGPT/Gemini/Claude/Copilot) | CA-02 | COMPLETED | `tsc`, `7/7` Vitest (DOM fixtures), `esbuild` OK |
+| CA-04 | Chat Archive | Extend Obsidian plugin Markdown writer, collision guard & Index | CA-02 | COMPLETED | `tsc`, `13/13` Vitest, `esbuild` OK |
+| CA-05 | Chat Archive | Dashboard `Chat Archive` page, RAG content search & import UI | CA-02 | COMPLETED | `tsc`, `vite build` (`208.71 kB`) OK |
+| CA-06 | Chat Archive | Live authenticated browser validation against chatbot sites | CA-03 | UNVERIFIED | Pending user's live browser session |

@@ -4,6 +4,23 @@ This file records every feature, fix, audit resolution, file addition, and verif
 
 ---
 
+## Universal Chat Archive (LLM-Free)
+- **Status**: COMPLETED (live browser validation against chatbot accounts pending)
+- **Verification**:
+  - Alembic round-trip (`9d1e1ddcdf23 → a1b2c3d4e5f6 → downgrade → upgrade`): exit `0`
+  - Backend `ruff check`: `All checks passed!`; `pytest -q`: **`61 passed, 1 skipped in 50.84s`**
+  - Dashboard: `tsc --noEmit` & `vite build` exit `0` (`dist/assets/index-BTDnzJru.js` `208.71 kB` / gzip `61.18 kB`)
+  - Obsidian Plugin: `tsc --noEmit`, **`13/13` Vitest**, `esbuild production` exit `0`
+  - MV3 Browser Extension: `npm install`, `tsc --noEmit`, **`7/7` Vitest**, `esbuild` exit `0`
+- **Added**:
+  - `backend/app/chat_archive/` (`models`, `schemas`, `security`, `deduplication`, `parser`, `repository`, `queue`, `service`, `routes`) + migration `a1b2c3d4e5f6_add_chat_archive_items.py`
+  - `browser-extension/` (Manifest V3 TypeScript extension, 4 independent adapters, normalizer, capture engine, popup UI, DOM-fixture Vitest suite)
+  - `obsidian-plugin/src/chatArchive.ts` & `tests/chatArchive.test.ts` (safe `nexus_archive_id` collision protection, `Archive Index.md`, immediate sync + ack-after-write)
+  - `dashboard/src/pages/ChatArchivePage.tsx` (browse, platform filter, title filter, Hybrid RAG content search, retry/delete, export import preview/queue)
+  - `backend/tests/test_chat_archive.py`, `docs/CHAT_ARCHIVE_COMPATIBILITY.md`, `docs/CHAT_ARCHIVE_GUIDE.md`
+
+---
+
 ## Model-Independent Extractive Intelligence Migration
 - **Status**: COMPLETED
 - **Verification**:
