@@ -73,6 +73,7 @@ class CitationItem(BaseModel):
 
 
 class AskRequest(BaseModel):
+    use_history: bool = False
     question: str = Field(min_length=1, max_length=4000)
     mode: Literal["hybrid", "vector", "keyword"] = "hybrid"
     top_k: int = Field(default=5, ge=1, le=20)
@@ -121,10 +122,12 @@ class RetrievalMeta(BaseModel):
 
 
 class AskResponse(BaseModel):
+    generated: bool = False
+    history_summary: str = ""
     conversation_id: str
     message_id: str
     answer: str
-    answer_mode: Literal["extractive"] = "extractive"
+    answer_mode: Literal["extractive", "local_ai"] = "extractive"
     answer_engine: str = "extractive_engine"
     sufficient_evidence: bool
     citations: list[CitationItem]

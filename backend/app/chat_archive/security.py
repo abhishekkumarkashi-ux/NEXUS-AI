@@ -34,7 +34,7 @@ def validate_source_url(platform: str, url: str | None) -> str | None:
     if allowed and not any(host == d or host.endswith(f".{d}") for d in allowed):
         raise BadRequestError(f"source_url host '{host}' is not allowed for platform '{platform}'")
     # Strip fragment/query tracking parameters for canonical comparison while keeping safe path
-    return cleaned
+    return canonicalize_url(cleaned)
 
 
 def canonicalize_url(url: str | None) -> str | None:
@@ -49,6 +49,7 @@ def canonicalize_url(url: str | None) -> str | None:
 
 
 def validate_safe_vault_relative_path(path: str) -> str:
+    path = path.strip()
     if "\x00" in path or "\\" in path or path.startswith("/") or ".." in path.split("/"):
         raise BadRequestError("Invalid vault_relative_path")
     if re.match(r"^[a-zA-Z]:", path):

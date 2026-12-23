@@ -1,6 +1,7 @@
 import { Notice, Plugin, TAbstractFile, TFile, WorkspaceLeaf, requestUrl } from "obsidian";
-import { NexusApiClient } from "./apiClient";
+import { NexusApiClient, NexusApiError } from "./apiClient";
 import {
+  archiveFolder,
   buildArchiveIndexMarkdown,
   extractArchiveIdFromFrontmatter,
   renderArchiveMarkdown,
@@ -28,6 +29,35 @@ export default class NexusAiPlugin extends Plugin {
   private syncedHashes: Record<string, string> = {};
   private debounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private flushing = false;
+  private pulling = false;
+  private initialSync = true;
+  private checking = false;
+  private lastWarning = "";
+
+  async syncConnectedVault(): Promise<void> {
+    if (this.checking || !this.settings.vaultId || !this.settings.authToken) return;
+    this.checking = true;
+    try {
+      if (this.initialSync && this.settings.autoSync) {
+        await this.api.getSyncStatus();
+        await this.syncAllMarkdownFiles(true);
+        this.initialSync = false;
+      } else if (this.settings.autoSync && this.queue.size) {
+        await this.flushQueue();
+      }
+      if (this.settings.autoPullArchives) await this.pullPendingArchives(true);
+    } catch (error) {
+      this.warnOnce(error);
+    } finally {
+      this.checking = false;
+    }
+  }
+
+  private warnOnce(error: unknown): void {
+    const message = error instanceof NexusApiError ? error.message : "NEXUS sync unavailable. Check connection and retry.";
+    if (message !== this.lastWarning) new Notice(message);
+    this.lastWarning = message;
+  }
 
   async onload(): Promise<void> {
     await this.loadPersistedState();
@@ -60,19 +90,12 @@ export default class NexusAiPlugin extends Plugin {
 
     // Flush any queued offline events & pull pending archives after Obsidian layout finishes loading
     this.app.workspace.onLayoutReady(async () => {
-      if (this.queue.size > 0) {
-        await this.flushQueue();
-      }
-      if (this.settings.autoPullArchives) {
-        await this.pullPendingArchives(true);
-      }
+      await this.syncConnectedVault();
     });
 
     this.registerInterval(
       window.setInterval(() => {
-        if (this.settings.autoPullArchives) {
-          void this.pullPendingArchives(true);
-        }
+        void this.syncConnectedVault();
       }, 60_000)
     );
   }
@@ -202,10 +225,16 @@ export default class NexusAiPlugin extends Plugin {
   }
 
   async pullPendingArchives(silent = false): Promise<number> {
-    if (!this.settings.vaultId.trim() || !this.settings.authToken.trim()) return 0;
+    if (this.pulling) return 0;
+    if (!this.settings.vaultId.trim() || !this.settings.authToken.trim()) {
+      if (!silent) new Notice("Configure the NEXUS vault and token first.");
+      return 0;
+    }
+    this.pulling = true;
     let written = 0;
     try {
       const pending = await this.api.getPendingArchives(20);
+      this.lastWarning = "";
       if (pending.length === 0) {
         if (!silent) new Notice("No pending chat archives to pull.");
         return 0;
@@ -214,33 +243,44 @@ export default class NexusAiPlugin extends Plugin {
       const baseFolder = this.settings.chatArchiveFolder.replace(/^\/+|\/+$/g, "") || "NEXUS AI/Chat Archive";
       for (const item of pending) {
         try {
-          const folder = `${baseFolder}/${item.platform_folder || item.platform}`;
+          const platformRoot = baseFolder + "/" + (item.platform_folder || item.platform);
+          const folder = archiveFolder(baseFolder, item);
+          if (item.vault_id !== this.settings.vaultId || !item.message_count ||
+              item.payload.messages.length !== item.message_count ||
+              folder.split("/").some(part => !part || part.startsWith(".") || /[\\:]/.test(part)) ||
+              isPathExcluded(folder, this.settings.excludedFolders)) {
+            throw new Error("Unexpected vault, incomplete archive or excluded archive folder.");
+          }
           await this.ensureFolderExists(folder);
 
           // Load any colliding existing files' contents asynchronously for identity verification
           const candidateContents = new Map<string, string>();
           for (const f of this.app.vault.getMarkdownFiles()) {
-            if (f.path.startsWith(`${folder}/`)) {
+            if (f.path.startsWith(platformRoot + "/")) {
               candidateContents.set(f.path, await this.app.vault.cachedRead(f));
             }
           }
 
-          const targetPath = resolveSafeArchivePath(
+          const prior = Array.from(candidateContents).find(
+            ([, content]) => extractArchiveIdFromFrontmatter(content) === item.archive_id
+          );
+          const targetPath = prior?.[0] ?? resolveSafeArchivePath(
             baseFolder,
-            item.platform_folder || item.platform,
+            folder.slice(baseFolder.length + 1),
             item.title,
             item.archive_id,
             (p) => (candidateContents.has(p) ? candidateContents.get(p)! : null)
           );
 
-          const markdown = renderArchiveMarkdown(item);
+          let markdown = renderArchiveMarkdown(item);
           const existingFile = this.app.vault.getAbstractFileByPath(targetPath);
           if (existingFile instanceof TFile) {
             const existingContent = await this.app.vault.cachedRead(existingFile);
             if (extractArchiveIdFromFrontmatter(existingContent) !== item.archive_id) {
               throw new Error(`Refusing to overwrite unrelated note at ${targetPath}`);
             }
-            await this.app.vault.modify(existingFile, markdown);
+            markdown = renderArchiveMarkdown(item, existingContent);
+            if (markdown !== existingContent) await this.app.vault.modify(existingFile, markdown);
           } else {
             await this.app.vault.create(targetPath, markdown);
           }
@@ -248,7 +288,7 @@ export default class NexusAiPlugin extends Plugin {
           // Immediately sync into NEXUS Hybrid RAG index
           const hash = await sha256Hex(markdown);
           const meta = extractMarkdownMetadata(markdown);
-          await this.api.sendSyncEvent({
+          const sync = await this.api.sendSyncEvent({
             event_id: makeEventId(),
             event_type: existingFile ? "modify" : "create",
             relative_path: targetPath,
@@ -259,11 +299,15 @@ export default class NexusAiPlugin extends Plugin {
             tags_json: meta.tags,
             file_mtime: Date.now(),
           });
+          if (!["created", "updated", "unchanged", "duplicate_skipped"].includes(sync.status)) {
+            throw new Error("NEXUS did not index the archive.");
+          }
           this.syncedHashes[targetPath] = hash;
 
           // Acknowledge ONLY after permanent vault write succeeds
           await this.api.ackArchiveDelivery({
             id: item.id,
+            revision: item.revision,
             status: "written",
             vault_relative_path: targetPath,
           });
@@ -272,6 +316,7 @@ export default class NexusAiPlugin extends Plugin {
           await this.api
             .ackArchiveDelivery({
               id: item.id,
+              revision: item.revision,
               status: "failed",
               error_message: err instanceof Error ? err.message : String(err),
             })
@@ -288,9 +333,10 @@ export default class NexusAiPlugin extends Plugin {
         new Notice(`Archived ${written}/${pending.length} conversation(s) into Obsidian.`);
       }
     } catch (err) {
-      if (!silent) {
-        new Notice(`Archive pull failed: ${err instanceof Error ? err.message : String(err)}`);
-      }
+      if (silent) this.warnOnce(err);
+      else new Notice(err instanceof Error ? err.message : "Archive pull failed.");
+    } finally {
+      this.pulling = false;
     }
     return written;
   }
@@ -312,7 +358,12 @@ export default class NexusAiPlugin extends Plugin {
     const indexMd = buildArchiveIndexMarkdown(entries);
     const existing = this.app.vault.getAbstractFileByPath(indexPath);
     if (existing instanceof TFile) {
-      await this.app.vault.modify(existing, indexMd);
+      const previous = await this.app.vault.cachedRead(existing);
+      if (!previous.startsWith('---\ntitle: "Chat Archive Index"\ntags: ["nexus/chat-archive", "nexus/index"]')) {
+        new Notice("Existing Archive Index.md is a personal note. Leaving it unchanged.");
+        return;
+      }
+      if (previous !== indexMd) await this.app.vault.modify(existing, indexMd);
     } else {
       await this.ensureFolderExists(baseFolder);
       await this.app.vault.create(indexPath, indexMd);
@@ -435,7 +486,7 @@ export default class NexusAiPlugin extends Plugin {
     new Notice(`Synced ${active.basename} to NEXUS AI queue.`);
   }
 
-  async syncAllMarkdownFiles(): Promise<void> {
+  async syncAllMarkdownFiles(silent = false): Promise<void> {
     const files = this.app.vault.getMarkdownFiles().filter((f) => this.shouldSyncFile(f.path));
     let queued = 0;
     for (const file of files) {
@@ -443,7 +494,7 @@ export default class NexusAiPlugin extends Plugin {
       if (added) queued += 1;
     }
     await this.saveAndFlush();
-    new Notice(`NEXUS AI incremental sync: ${queued} changed note(s) queued.`);
+    if (!silent) new Notice(`NEXUS AI incremental sync: ${queued} changed note(s) queued.`);
   }
 
   private async saveAndFlush(): Promise<void> {
@@ -462,6 +513,7 @@ export default class NexusAiPlugin extends Plugin {
         const ids = new Set(batch.map((item) => item.event.event_id));
         try {
           const response = await this.api.sendSyncBatch(batch.map((item) => item.event));
+          this.lastWarning = "";
           const succeeded = new Set<string>();
           batch.forEach((item, idx) => {
             const result = response.results[idx];
@@ -475,11 +527,13 @@ export default class NexusAiPlugin extends Plugin {
           this.queue.markSucceeded(succeeded);
           const failedIds = new Set(Array.from(ids).filter((id) => !succeeded.has(id)));
           if (failedIds.size > 0) {
-            this.queue.markFailed(failedIds, "Server returned per-event sync error");
+            this.queue.markFailed(failedIds, "Server returned per-event sync error", Infinity);
+            break;
           }
           if (succeeded.size === 0) break;
         } catch (err) {
-          this.queue.markFailed(ids, err instanceof Error ? err.message : String(err));
+          // Authentication and connectivity failures are recoverable. Keep unsent notes.
+          this.warnOnce(err);
           break;
         }
       }

@@ -1,10 +1,11 @@
+import { providerMessages } from "./providerMessages";
+import { sanitizeRole } from "../normalizer";
 import {
   cleanTitle,
-  extractBlocksFromElement,
   hostnameMatches,
   type PlatformAdapter,
 } from "./base";
-import type { ArchiveAttachmentRef, RawExtractedConversation, RawExtractedMessage } from "../types";
+import type { ArchiveAttachmentRef, RawExtractedConversation } from "../types";
 
 export class ClaudeAdapter implements PlatformAdapter {
   readonly id = "claude" as const;
@@ -16,54 +17,29 @@ export class ClaudeAdapter implements PlatformAdapter {
   }
 
   private extractConversationId(url: string): string | null {
-    const m = url.match(/\/chat\/([a-zA-Z0-9-]{8,})/);
+    const m = url.match(/\/(?:chat|share)\/([a-zA-Z0-9_-]{6,})/);
     return m ? m[1] : null;
   }
 
   extractConversation(doc: Document, url: string): RawExtractedConversation {
     const warnings: string[] = [];
     const attachments: ArchiveAttachmentRef[] = [];
-    const messages: RawExtractedMessage[] = [];
-
-    const nodes = Array.from(
-      doc.querySelectorAll(
-        "[data-testid='user-message'], [data-testid='assistant-message'], [data-is-streaming], .font-claude-message, [data-claude-role]"
-      )
+    const messages = providerMessages(doc,
+      "[data-testid='user-message'], [data-testid='assistant-message'], .font-claude-message, [data-claude-role], [data-message-author-role], [data-is-streaming]",
+      (node) => {
+        const tid = node.getAttribute("data-testid");
+        if (tid === "user-message") return "user";
+        if (tid === "assistant-message") return "assistant";
+        const role = sanitizeRole(node.getAttribute("data-claude-role") || node.getAttribute("data-message-author-role"));
+        if (role !== "unknown") return role;
+        if (node.querySelector("[data-testid='user-message']")) return "unknown";
+        return node.hasAttribute("data-is-streaming") ||
+          node.getAttribute("class")?.includes("font-claude-message") ? "assistant" : "unknown";
+      }, this.id, attachments
     );
-
-    const seen = new Set<Element>();
-    const uniqueNodes = nodes.filter((el) => {
-      if (seen.has(el)) return false;
-      // Avoid extracting nested matches inside an already-selected container
-      if (Array.from(seen).some((parent) => parent.contains(el))) return false;
-      seen.add(el);
-      return true;
-    });
-
-    let isStreaming = false;
-    uniqueNodes.forEach((node, idx) => {
-      if (node.getAttribute("data-is-streaming") === "true") isStreaming = true;
-      const tid = (node.getAttribute("data-testid") || "").toLowerCase();
-      const attrRole = (node.getAttribute("data-claude-role") || "").toLowerCase();
-      const cls = (node.getAttribute("class") || "").toLowerCase();
-      const role =
-        tid === "user-message" || attrRole === "user"
-          ? "user"
-          : tid === "assistant-message" ||
-              attrRole === "assistant" ||
-              cls.includes("font-claude-message") ||
-              node.hasAttribute("data-is-streaming")
-            ? "assistant"
-            : "unknown";
-
-      const msgId = node.getAttribute("data-message-id") || `claude-${idx}`;
-      const blocks = extractBlocksFromElement(node, attachments, msgId);
-      if (blocks.length > 0) {
-        messages.push({ messageId: msgId, role, blocks });
-      }
-    });
-
-    if (doc.querySelector("button[aria-label*='Stop']")) isStreaming = true;
+    const isStreaming = Boolean(doc.querySelector(
+      "[data-streaming='true'], [data-is-streaming='true'], button[aria-label*='Stop'], button[data-testid='stop-button']"
+    ));
     if (messages.length === 0) {
       warnings.push("No Claude message elements detected on the active page.");
     }

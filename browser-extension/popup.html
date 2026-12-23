@@ -12,6 +12,17 @@
       <span id="conn-badge" class="badge">Checking...</span>
     </header>
 
+    <form class="card" id="ask-form">
+      <label for="question">Ask NEXUS across saved chats and notes</label>
+      <input type="text" id="question" required maxlength="4000" placeholder="What did we decide?" />
+      <button type="submit" id="ask-btn">Ask NEXUS</button>
+      <button type="button" class="secondary" id="summary-btn">Recent summary</button>
+      <button type="button" class="secondary" id="new-chat-btn">New chat</button>
+      <div id="answer" role="status"></div>
+      <button type="button" class="secondary" id="copy-context-btn" hidden>Copy for another chat</button>
+      <p id="copy-notice" class="muted" hidden>Review first. Pasting into another AI shares these excerpts with that provider.</p>
+    </form>
+
     <section class="card" id="page-info">
       <div class="row"><strong id="plat-name">No chat tab</strong><span id="msg-count" class="muted">0 msgs</span></div>
       <div id="conv-title" class="title muted">Open ChatGPT, Gemini, Claude, or Copilot.</div>
@@ -27,6 +38,8 @@
         <label class="toggle"><input type="checkbox" id="global-pause" /> Pause Auto-Capture</label>
         <button id="retry-btn" class="secondary small">Retry Queue (<span id="queue-count">0</span>)</button>
       </div>
+      <p class="muted">Enabled sites save visible chat messages to your backend, even after Obsidian sync.</p>
+      <label class="toggle"><input type="checkbox" id="request-reply" /> Also answer captured prompts in the NEXUS dashboard</label>
       <div class="platforms">
         <label><input type="checkbox" data-plat="chatgpt" /> ChatGPT</label>
         <label><input type="checkbox" data-plat="gemini" /> Gemini</label>
@@ -37,7 +50,7 @@
 
     <section class="card">
       <div class="section-label">Backend Settings</div>
-      <input id="backend-url" type="url" placeholder="http://127.0.0.1:8001" />
+      <input id="backend-url" type="url" placeholder="http://127.0.0.1:8000" />
       <input id="vault-id" type="text" placeholder="Vault UUID" />
       <input id="auth-token" type="password" placeholder="JWT Bearer token" />
       <button id="save-settings-btn" class="secondary full">Save Settings</button>

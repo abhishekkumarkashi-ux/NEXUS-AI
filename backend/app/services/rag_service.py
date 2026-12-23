@@ -1,8 +1,12 @@
 import logging
+import re
 from typing import Any
 
+from app.chat_archive.generation import synthesize
+from app.chat_archive.history import summarize
 from app.core.config import get_settings
 from app.core.exceptions import NotFoundError
+from app.db.base import utc_now
 from app.engines.answer_engine import ExtractiveAnswerEngine, serialize_evidence_units
 from app.engines.retrieval import RetrievalCandidate, SearchMode, hybrid_retrieve
 from app.engines.vector_store import VectorStore, get_vector_store
@@ -214,6 +218,9 @@ async def ask_question(
     embedding_provider: EmbeddingProvider | None = None,
     vector_store: VectorStore | None = None,
     answer_engine: ExtractiveAnswerEngine | None = None,
+    use_history: bool = False,
+    source_turn: int | None = None,
+    source_archive: str | None = None,
 ) -> AskResponse:
     conv = await get_user_conversation_or_404(db, conversation_id, user)
     settings = get_settings()
@@ -233,13 +240,25 @@ async def ask_question(
     ).scalars().all()
     history_context = list(reversed(prev_user_msgs))
 
+    summary = ""
+    if use_history and not conv.context_note_id and not _filters_to_dict(filters):
+        summary = await summarize(db, user.id, conv.vault_id, question, source_archive)
+        # An explicit continuation in a new thread can refer to the last saved topic.
+        if not history_context and summary and re.search(
+            r"\b(continue|resume|pick up|left off|previous chat|last time)\b", question, re.I
+        ):
+            first = summary.splitlines()[0].partition("You: ")[2].partition("Assistant:")[0].strip()
+            if first and settings.embedding_provider == "local_hash":
+                history_context = [first]
+    conv.updated_at = utc_now()
+
     # Persist user message
     user_msg = Message(
         conversation_id=conv.id,
         role="user",
         content=question,
         citations_json=[],
-        metadata_json={"mode": mode},
+        metadata_json={"mode": mode, "turn": source_turn},
     )
     db.add(user_msg)
     await db.flush()
@@ -298,8 +317,6 @@ async def ask_question(
                 "conversation_id": conv.id,
                 "vault_id": conv.vault_id,
                 "mode": mode,
-                "question": question[:200],
-                "rewritten_query": plan.rewritten_query[:200],
                 "followup_context_used": plan.followup_context_used,
                 "embedding_provider": embedder.model_name,
                 "embedding_dimension": getattr(embedder, "dimension", None),
@@ -318,17 +335,31 @@ async def ask_question(
         },
     )
 
+    answer = result.answer
+    generated = ""
+    if use_history and settings.chat_ollama_model and not conv.context_note_id and not effective_filters:
+        generated = await synthesize(
+            settings.chat_ollama_model, question, summary, result.answer if citations else ""
+        )
+    if generated:
+        answer = generated + ("\n\nCited note extracts\n" + result.answer if citations else "")
+    elif summary:
+        recall = "Related chat history (unverified)\n" + summary
+        answer = f"{answer}\n\n{recall}" if citations else recall
+
     assistant_msg = Message(
         conversation_id=conv.id,
         role="assistant",
-        content=result.answer,
+        content=answer,
         citations_json=[c.model_dump() for c in citations],
         metadata_json={
             "sufficient_evidence": result.sufficient_evidence,
+            "history_used": bool(summary),
+            "generated": bool(generated),
             "best_score": best_score,
             "rewritten_query": plan.rewritten_query,
-            "answer_mode": result.answer_mode,
-            "answer_engine": result.answer_engine,
+            "answer_mode": "local_ai" if generated else result.answer_mode,
+            "answer_engine": "ollama" if generated else result.answer_engine,
             "retrieval": retrieval_meta.model_dump(),
             "evidence_count": len(result.evidence),
         },
@@ -355,12 +386,18 @@ async def ask_question(
             "Try keyword or hybrid search with broader terms.",
         ]
 
+    if generated:
+        retrieved_note = "Local AI response. Citations apply to the attached note extracts only."
+    elif summary and not citations:
+        retrieved_note = "Unverified excerpts from saved chats."
     return AskResponse(
         conversation_id=conv.id,
         message_id=assistant_msg.id,
-        answer=result.answer,
-        answer_mode="extractive",
-        answer_engine=result.answer_engine,
+        answer=answer,
+        history_summary=summary,
+        generated=bool(generated),
+        answer_mode="local_ai" if generated else "extractive",
+        answer_engine="ollama" if generated else result.answer_engine,
         sufficient_evidence=result.sufficient_evidence,
         citations=citations,
         evidence=[EvidenceSentenceItem.model_validate(item) for item in serialized_evidence],

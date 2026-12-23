@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NexusApiClient } from "../src/apiClient";
 import {
+  archiveFolder,
   buildArchiveIndexMarkdown,
   extractArchiveIdFromFrontmatter,
   renderArchiveMarkdown,
@@ -61,12 +62,26 @@ describe("Obsidian Chat Archive utilities", () => {
     expect(md).toContain('nexus_archive_id: "chatgpt-abcdef0123456789"');
     expect(md).toContain('source: "chatgpt"');
     expect(md).toContain('source_url: "https://chatgpt.com/c/abc12345"');
+    expect(md).toContain("## Summary\n\n- Use pandas.concat.");
     expect(md).toContain("### User");
     expect(md).toContain("### Assistant");
     expect(md).toContain("```python\nimport pandas as pd\ndf = pd.concat(dfs)\n```");
     expect(md).toContain("Attachments Not Archived Locally");
     expect(md).toContain("diagram.png");
     expect(extractArchiveIdFromFrontmatter(md)).toBe("chatgpt-abcdef0123456789");
+  });
+
+  it("organizes all sources by original month and preserves personal notes on updates", () => {
+    for (const platform_folder of ["ChatGPT", "Claude", "Gemini", "Microsoft Copilot"]) {
+      const item = { ...sampleItem, platform_folder };
+      expect(archiveFolder("AI", item)).toBe("AI/" + platform_folder + "/2026/12");
+      const annotated = renderArchiveMarkdown(item) + "Personal decision: use SQLite.\n";
+      const revised = renderArchiveMarkdown({...item, revision:3, title:"Changed title"}, annotated);
+      expect(revised).toContain("## Recent questions");
+      expect(revised).toContain("revision: 3");
+      expect(revised).toContain("Personal decision: use SQLite.");
+      expect(revised.match(/## My notes/g)).toHaveLength(1);
+    }
   });
 
   it("sanitizes filenames and protects unrelated existing user notes on collision", () => {
@@ -135,6 +150,7 @@ describe("Obsidian Chat Archive utilities", () => {
     const pending = await client.getPendingArchives();
     expect(pending).toHaveLength(1);
     const ack = await client.ackArchiveDelivery({
+      revision: pending[0].revision,
       id: "queue-1",
       status: "written",
       vault_relative_path: "NEXUS AI/Chat Archive/ChatGPT/Python CSV.md",

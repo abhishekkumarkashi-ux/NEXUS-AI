@@ -64,7 +64,7 @@ export function ChatArchivePage({ vaultId }: { vaultId: string }) {
   };
 
   const handleDelete = async (id: string, title: string) => {
-    if (!window.confirm(`Remove "${title}" from the chat archive queue? (Obsidian Markdown file is NOT deleted.)`)) {
+    if (!window.confirm(`Remove "${title}" from archive history and the delivery queue? Saved replies, synced notes and Obsidian files remain.`)) {
       return;
     }
     try {

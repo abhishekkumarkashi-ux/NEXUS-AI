@@ -71,12 +71,13 @@ export interface ExtensionSettings {
   vaultId: string;
   authToken: string;
   globalPaused: boolean;
+  requestReply?: boolean;
   platformAutoCapture: Record<PlatformId, boolean>;
   debounceMs: number;
 }
 
 export const DEFAULT_EXTENSION_SETTINGS: ExtensionSettings = {
-  backendUrl: "http://127.0.0.1:8001",
+  backendUrl: "http://127.0.0.1:8000",
   vaultId: "",
   authToken: "",
   globalPaused: false,

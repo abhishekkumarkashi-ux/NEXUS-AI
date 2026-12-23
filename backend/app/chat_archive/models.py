@@ -22,7 +22,7 @@ class ChatArchiveItem(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     NOTE: `pending_payload_json` holds the conversation payload ONLY temporarily
     until the Obsidian plugin writes the permanent Markdown file and confirms via
     POST /api/v1/chat-archive/ack, at which point it is cleared to None.
-    Obsidian Markdown remains the canonical permanent store.
+    history_json keeps the latest normalized messages for local recall until deletion.
     """
 
     __tablename__ = "chat_archive_items"
@@ -60,5 +60,8 @@ class ChatArchiveItem(Base, UUIDPrimaryKeyMixin, TimestampMixin):
     attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     max_attempts: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    history_json: Mapped[list[dict[str, Any]] | None] = mapped_column(
+        JSON(none_as_null=True), nullable=True, deferred=True
+    )
     # Temporary queue payload — cleared to NULL upon vault write acknowledgment!
     pending_payload_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)

@@ -10,10 +10,14 @@ async function flushOfflineQueue(): Promise<{ sent: number; remaining: number }>
   const remaining = [];
   let sent = 0;
   for (const entry of queue) {
+    if (entry.conversation.vault_id !== settings.vaultId) {
+      remaining.push(entry);
+      continue;
+    }
     const res = await sendCaptureToBackend(settings, entry.conversation);
     if (res.ok) {
       sent += 1;
-    } else if (entry.attempts < 5) {
+    } else {
       remaining.push({
         ...entry,
         attempts: entry.attempts + 1,
@@ -45,7 +49,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === "NEXUS_HEALTH_CHECK") {
     void (async () => {
       const settings = await loadSettings();
-      sendResponse(await checkBackendHealth(settings.backendUrl));
+      sendResponse(await checkBackendHealth(settings));
     })();
     return true;
   }

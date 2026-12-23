@@ -198,6 +198,8 @@ export const api = {
       body: JSON.stringify({ vault_id, relative_path, title, content, source_type: "paste" }),
     }),
 
+  chatSummary: (vaultId: string) =>
+    request<{ summary: string }>(`/api/v1/chat-archive/summary?vault_id=${encodeURIComponent(vaultId)}`),
   listConversations: (vaultId: string) =>
     request<Conversation[]>(`/api/v1/chat/conversations?vault_id=${encodeURIComponent(vaultId)}`),
   createConversation: (vault_id: string, title: string) =>
@@ -207,10 +209,10 @@ export const api = {
     }),
   listMessages: (convId: string) =>
     request<MessageItem[]>(`/api/v1/chat/conversations/${convId}/messages`),
-  ask: (convId: string, question: string, mode: "hybrid" | "vector" | "keyword" = "hybrid") =>
+  ask: (convId: string, question: string, mode: "hybrid" | "vector" | "keyword" = "hybrid", use_history = true) =>
     request<AskResponse>(`/api/v1/chat/conversations/${convId}/ask`, {
       method: "POST",
-      body: JSON.stringify({ question, mode }),
+      body: JSON.stringify({ question, mode, use_history }),
     }),
 
   listMemories: (params: { vaultId: string; category?: string; query?: string }) => {

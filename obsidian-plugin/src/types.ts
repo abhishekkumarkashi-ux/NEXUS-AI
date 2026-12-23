@@ -122,6 +122,7 @@ export interface PendingArchiveItem {
   updated_at: string;
   payload: {
     platform_display_name?: string;
+    summary?: string[];
     messages: PendingArchiveMessage[];
     attachments?: PendingArchiveAttachment[];
   };

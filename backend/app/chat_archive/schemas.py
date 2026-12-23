@@ -66,6 +66,7 @@ class ChatCaptureRequest(BaseModel):
     attachments: list[ArchiveAttachmentRef] = Field(default_factory=list, max_length=200)
     schema_version: str = Field(default="1.0", max_length=16)
     explicit_recapture: bool = False
+    request_reply: bool = False
 
     @field_validator("title")
     @classmethod
@@ -77,6 +78,7 @@ class ChatCaptureRequest(BaseModel):
 
 
 class ChatCaptureResponse(BaseModel):
+    conversation_id: str | None = None
     id: str
     archive_id: str
     platform: PlatformId
@@ -107,6 +109,7 @@ class PendingArchiveItemResponse(BaseModel):
 
 
 class ChatAckRequest(BaseModel):
+    revision: int | None = Field(default=None, ge=1)
     id: str = Field(min_length=1, max_length=64)
     status: Literal["written", "failed"]
     vault_relative_path: str | None = Field(default=None, max_length=1024)

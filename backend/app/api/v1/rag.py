@@ -96,4 +96,5 @@ async def ask(
         top_k=payload.top_k,
         filters=payload.filters,
         min_evidence_score=payload.min_evidence_score,
+        use_history=payload.use_history,
     )

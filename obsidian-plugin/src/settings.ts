@@ -109,8 +109,13 @@ export class NexusSettingTab extends PluginSettingTab {
       .setDesc("Verify reachability of the configured NEXUS AI backend.")
       .addButton((button) =>
         button.setButtonText("Check Health").onClick(async () => {
-          const ok = await this.plugin.api.checkHealth();
-          new Notice(ok ? "NEXUS AI backend is reachable." : "Cannot reach NEXUS AI backend.");
+          try {
+            const status = await this.plugin.api.getSyncStatus();
+            new Notice(`Vault connected. ${status.indexed_notes ?? 0} notes indexed.`);
+            await this.plugin.syncConnectedVault();
+          } catch (error) {
+            new Notice(error instanceof Error ? error.message : "Cannot access vault.");
+          }
           await this.plugin.refreshSidebar();
         })
       );

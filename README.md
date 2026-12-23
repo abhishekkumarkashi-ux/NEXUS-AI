@@ -8,6 +8,18 @@ No generative LLM, Ollama daemon, cloud API key, or external generation service 
 
 ---
 
+## Unified chat
+
+1. Run `alembic upgrade head` from the repository root and restart the backend. Use one account and vault across the dashboard, Obsidian and extension.
+2. Run `npm ci` and `npm run build` inside `browser-extension`. In Chromium extension settings enable Developer mode, load the unpacked `browser-extension` directory and reload open provider tabs. Reload the extension after rebuilding.
+3. In the popup save the actual local backend URL (normally `http://127.0.0.1:8000`), vault ID and your access token from `POST /api/v1/auth/login`. Enter the token without the Bearer prefix. Refresh it when it expires. Use a trusted local browser profile because the extension stores the token and offline queue there.
+4. Enable capture only for the sites you want. ChatGPT, Gemini, Microsoft Copilot and Claude are supported. Enable **Also answer captured prompts** to create a NEXUS dashboard thread per captured chat. After a changed, complete capture, NEXUS answers the latest visible user prompt (up to 4,000 characters). Open or reload Assistant to see the thread. Use **Re-capture** to explicitly restore a deleted archive or process a previously saved chat. Use **Retry Queue** after an outage.
+5. Ask directly in the popup, dashboard or Obsidian. **Recent summary** shows up to five recent exchanges. With **Use chat history**, matching excerpts are selected from the most recent 50 captured threads and 200 NEXUS messages in this vault. The backend also exposes authenticated `GET /api/v1/chat-archive/summary?vault_id=...&query=...`. API clients opt into recall with `use_history: true` on the conversation ask route. Note-specific and filtered queries stay scoped to notes.
+
+By default replies show cited notes and relevant unverified chat excerpts. To synthesize replies, set `CHAT_OLLAMA_MODEL` in `.env` to a model installed on your local Ollama server at `127.0.0.1:11434` and restart the backend. Generation falls back to excerpts on failure. Only the attached note extracts have verified citations. Provider sites continue to answer independently. NEXUS does not submit your other chats to them.
+
+**Retention and limits.** Each capture replaces the latest normalized snapshot in SQLite. Obsidian acknowledgement clears the delivery payload and keeps history. Previously acknowledged conversations with no remaining payload need recapture or import. Deleting an archive removes that snapshot from recall. Separately saved NEXUS turns, backups and synced Markdown remain. The extension reads rendered messages after streaming settles. Hidden or unloaded turns, fast navigation, provider markup changes and expired tokens can cause missed captures. Opening an old chat on an enabled site can capture it. Review site settings before browsing private conversations.
+
 ## Problem Statement
 Conventional note-taking apps store disconnected Markdown files, while standard RAG chatbots remain stateless: they forget important decisions over time, cannot distinguish facts from workflows or project blockers, miss contradictions and outdated knowledge, and risk hallucinating references.
 

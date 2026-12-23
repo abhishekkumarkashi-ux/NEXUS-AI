@@ -100,7 +100,7 @@ async def test_all_protected_routes_reject_unauthenticated_requests(client: Asyn
             r = await client.request(m, resolved_path)
             assert r.status_code == 401, f"{m} {path} returned {r.status_code} without auth"
             checked += 1
-    assert checked == 86, f"Expected 86 protected routes, checked {checked}"
+    assert checked == 87, f"Expected 87 protected routes, checked {checked}"
 
 
 @pytest.mark.asyncio

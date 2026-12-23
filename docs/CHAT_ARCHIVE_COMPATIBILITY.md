@@ -8,7 +8,7 @@
 - **Obsidian Sync & Indexing**: `sync_service.process_sync_event()` already creates/updates/indexes notes immediately (chunking + `local_hash` vectors). When the Obsidian plugin writes `NEXUS AI/Chat Archive/<Platform>/<File>.md` and calls `sendSyncEvent()`, the archived conversation becomes searchable through existing Hybrid RAG with **zero duplicate RAG implementation**.
 - **Plugin Readiness**: `obsidian-plugin/` already has `NexusApiClient`, `NexusSettingTab`, `NexusSidebarView`, `SyncQueue`, and `app.vault` access. Extending it cleanly avoids creating a second plugin.
 - **Ports**: Default backend port in config is `8000` (local Windows dev uses `8001` when `AgentVCS` holds `8000`); dashboard Vite dev server uses `5173` with `VITE_API_PROXY_TARGET`.
-- **Canonical Storage Rule**: `chat_archive_items` stores metadata and a **temporary** `pending_payload_json` column cleared to `NULL` immediately upon plugin vault-write acknowledgment (`POST /api/v1/chat-archive/ack`). Obsidian Markdown remains the sole permanent source of truth.
+- **Canonical Storage Rule**: `chat_archive_items` stores metadata and a **temporary** `pending_payload_json` column cleared to `NULL` immediately upon plugin vault-write acknowledgment (`POST /api/v1/chat-archive/ack`). The latest normalized messages also remain in `history_json` for NEXUS recall until archive deletion. Separate NEXUS replies and Markdown persist independently.
 
 ## Integration Boundaries
 

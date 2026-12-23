@@ -310,7 +310,7 @@ export default function App() {
         ) : page === "overview" ? (
           <OverviewPage vaultId={vaultId} />
         ) : page === "assistant" ? (
-          <AssistantPage vaultId={vaultId} />
+          <AssistantPage key={vaultId} vaultId={vaultId} />
         ) : page === "archive" ? (
           <ChatArchivePage vaultId={vaultId} />
         ) : page === "memory" ? (

@@ -1,10 +1,11 @@
+import { providerMessages } from "./providerMessages";
+import { sanitizeRole } from "../normalizer";
 import {
   cleanTitle,
-  extractBlocksFromElement,
   hostnameMatches,
   type PlatformAdapter,
 } from "./base";
-import type { ArchiveAttachmentRef, RawExtractedConversation, RawExtractedMessage } from "../types";
+import type { ArchiveAttachmentRef, RawExtractedConversation } from "../types";
 
 export class CopilotAdapter implements PlatformAdapter {
   readonly id = "copilot" as const;
@@ -16,39 +17,25 @@ export class CopilotAdapter implements PlatformAdapter {
   }
 
   private extractConversationId(url: string): string | null {
-    const m = url.match(/\/chats\/([a-zA-Z0-9_-]{6,})/);
+    const m = url.match(/\/(?:chats|chat|conversations|c)\/([a-zA-Z0-9_-]{6,})/);
     return m ? m[1] : null;
   }
 
   extractConversation(doc: Document, url: string): RawExtractedConversation {
     const warnings: string[] = [];
     const attachments: ArchiveAttachmentRef[] = [];
-    const messages: RawExtractedMessage[] = [];
-
-    const nodes = Array.from(
-      doc.querySelectorAll("[data-content='user-message'], [data-content='ai-message'], [data-copilot-role], [role='article']")
+    const messages = providerMessages(doc,
+      "[data-content='user-message'], [data-content='ai-message'], [data-content='assistant-message'], [data-copilot-role], [data-message-author-role], [data-testid='user-message'], [data-testid='assistant-message'], [role='article']",
+      (node) => {
+        const marker = node.getAttribute("data-content") || node.getAttribute("data-testid");
+        if (marker === "user-message") return "user";
+        if (marker === "ai-message" || marker === "assistant-message") return "assistant";
+        return sanitizeRole(node.getAttribute("data-copilot-role") || node.getAttribute("data-message-author-role"));
+      }, this.id, attachments
     );
-
-    nodes.forEach((node, idx) => {
-      const dc = (node.getAttribute("data-content") || "").toLowerCase();
-      const attrRole = (node.getAttribute("data-copilot-role") || "").toLowerCase();
-      const role =
-        dc === "user-message" || attrRole === "user"
-          ? "user"
-          : dc === "ai-message" || attrRole === "assistant"
-            ? "assistant"
-            : "unknown";
-
-      const msgId = node.getAttribute("data-message-id") || `copilot-${idx}`;
-      const blocks = extractBlocksFromElement(node, attachments, msgId);
-      if (blocks.length > 0) {
-        messages.push({ messageId: msgId, role, blocks });
-      }
-    });
-
-    const isStreaming = Boolean(
-      doc.querySelector("[data-streaming='true'], button[aria-label*='Stop responding'], button[aria-label*='Stop']")
-    );
+    const isStreaming = Boolean(doc.querySelector(
+      "[data-streaming='true'], [data-is-streaming='true'], button[aria-label*='Stop'], button[data-testid='stop-button']"
+    ));
     if (messages.length === 0) {
       warnings.push("No Microsoft Copilot message elements detected on the active page.");
     }

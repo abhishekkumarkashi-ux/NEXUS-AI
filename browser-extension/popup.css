@@ -38,6 +38,8 @@ h1 { margin: 0; font-size: 15px; }
 .actions { display: flex; gap: 6px; }
 .platforms { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 8px; font-size: 12px; }
 .section-label { font-size: 11px; text-transform: uppercase; color: #94a3b8; margin-bottom: 6px; }
+#answer { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; margin-top: 6px; }
+#question { margin-top: 6px; }
 input[type="url"], input[type="text"], input[type="password"] {
   width: 100%;
   box-sizing: border-box;

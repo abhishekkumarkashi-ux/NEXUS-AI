@@ -54,8 +54,8 @@ export class NexusSidebarView extends ItemView {
     header.createEl("h4", { text: "NEXUS AI", cls: "nexus-title" });
 
     const healthy = await this.plugin.api.checkHealth();
-    header.createSpan({
-      text: healthy ? "Connected" : "Offline",
+    const connection = header.createSpan({
+      text: healthy ? "Setup required" : "Offline",
       cls: `nexus-badge ${healthy ? "nexus-badge-ok" : "nexus-badge-offline"}`,
     });
 
@@ -65,12 +65,15 @@ export class NexusSidebarView extends ItemView {
     if (healthy && this.plugin.settings.vaultId && this.plugin.settings.authToken) {
       try {
         const status = await this.plugin.api.getSyncStatus();
+        connection.setText("Connected");
         activeNotes =
           status.indexed_notes !== undefined
             ? `${status.indexed_notes}/${status.active_notes}`
             : String(status.active_notes);
         totalVersions = String(status.total_versions);
       } catch {
+        connection.setText("Check vault login");
+        connection.className = "nexus-badge nexus-badge-offline";
         activeNotes = "Err";
       }
     }
@@ -132,6 +135,13 @@ export class NexusSidebarView extends ItemView {
 
     // Ask AI Chat Box
     container.createEl("h5", { text: "Ask Your Vault" });
+    const reset = container.createEl("button", { text: "New chat with vault history" });
+    reset.onclick = async () => {
+      this.plugin.api.startNewChat();
+      this.lastAnswer = this.chatInputValue = "";
+      this.lastCitations = [];
+      await this.render();
+    };
     const chatRow = container.createDiv({ cls: "nexus-actions" });
     const input = chatRow.createEl("input", {
       type: "text",

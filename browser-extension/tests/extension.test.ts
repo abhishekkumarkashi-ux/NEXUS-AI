@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { checkBackendHealth } from "../src/apiClient";
+import { describe, expect, it, vi } from "vitest";
 import { ChatGPTAdapter } from "../src/adapters/chatgpt";
 import { ClaudeAdapter } from "../src/adapters/claude";
 import { CopilotAdapter } from "../src/adapters/copilot";
@@ -268,4 +269,49 @@ describe("Normalizer & CaptureEngine", () => {
     expect(offlineRes.status).toBe("offline_queued");
     expect(offline).toHaveLength(1);
   });
+});
+
+describe("Cross-provider archive captures", () => {
+  it.each([
+    ["claude", "https://claude.ai/chat/thread-12345", "data-message-author-role", "user", "assistant"],
+    ["gemini", "https://gemini.google.com/u/2/app/thread-12345", "data-test-id", "user-query", "model-response"],
+    ["copilot", "https://copilot.microsoft.com/c/thread-12345", "data-testid", "user-message", "assistant-message"],
+  ])("sends one ordered pair and one archive ID for %s", async (platform, url, attr, user, assistant) => {
+    const child = el("div", {[attr]:assistant}, "Answer");
+    const wrapper = el("div", {[attr]:assistant}, "", [child]);
+    const doc = makeFakeDoc("Topic", [el("div", {[attr]:user}, "Question"), wrapper, child]);
+    const engine = new CaptureEngine();
+    const sent: NormalizedConversation[] = [];
+    const settings = {...DEFAULT_EXTENSION_SETTINGS, vaultId:"vault-test",
+      platformAutoCapture:{...DEFAULT_EXTENSION_SETTINGS.platformAutoCapture,[platform]:true}};
+    const transport = {
+      send: async (_: unknown, value: NormalizedConversation) => {
+        sent.push(value);
+        return {ok:true, status:"queued" as const, message:"ok"};
+      }, enqueueOffline: async () => {},
+    };
+    await engine.captureNow(doc,url,settings,transport,{manual:false});
+    await engine.captureNow(doc,url,settings,transport,{manual:false});
+    expect(sent).toHaveLength(1);
+    expect(sent[0].source_conversation_id).toBe("thread-12345");
+    expect(sent[0].messages.map(m=>[m.role,m.sequence,m.blocks[0].text])).toEqual([
+      ["user",0,"Question"],["assistant",1,"Answer"],
+    ]);
+  });
+});
+
+it("requires authenticated vault access even when public health is OK", async () => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(Response.json({ status: "ok", app: "NEXUS AI" }))
+    .mockResolvedValueOnce(new Response(null, { status: 401 }));
+  vi.stubGlobal("fetch", fetchMock);
+  try {
+    const result = await checkBackendHealth({
+      ...DEFAULT_EXTENSION_SETTINGS, backendUrl: "http://localhost:8001", vaultId: "vault", authToken: "test",
+    });
+    expect(result).toEqual({ ok: false, message: "Sign in again" });
+    expect(fetchMock.mock.calls[1][0]).toBe("http://localhost:8001/api/v1/vaults/vault/sync/status");
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

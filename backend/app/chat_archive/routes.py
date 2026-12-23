@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.chat_archive import service
+from app.chat_archive.history import summarize
 from app.chat_archive.schemas import (
     ChatAckRequest,
     ChatAckResponse,
@@ -17,8 +18,20 @@ from app.chat_archive.schemas import (
 from app.chat_archive.security import MAX_IMPORT_BYTES
 from app.db.session import get_db
 from app.models.core import User
+from app.services.workspace_service import get_user_vault_or_404
 
 router = APIRouter(prefix="/chat-archive", tags=["Chat Archive"])
+
+
+@router.get("/summary")
+async def history_summary(
+    vault_id: str,
+    query: str = Query(default="", max_length=4000),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str]:
+    await get_user_vault_or_404(db, vault_id, current_user)
+    return {"summary": await summarize(db, current_user.id, vault_id, query)}
 
 
 @router.post("/capture", response_model=ChatCaptureResponse)
@@ -27,7 +40,10 @@ async def capture_conversation(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ChatCaptureResponse:
-    return await service.capture_conversation(db, current_user, payload)
+    result = await service.capture_conversation(db, current_user, payload)
+    if payload.request_reply and payload.capture_status == "complete" and result.status != "unchanged":
+        result.conversation_id = await service.reply_to_capture(db, current_user, payload, result)
+    return result
 
 
 @router.get("/pending", response_model=list[PendingArchiveItemResponse])

@@ -30,7 +30,15 @@ function roleHeading(role: string): string {
   }
 }
 
-export function renderArchiveMarkdown(item: PendingArchiveItem): string {
+const PERSONAL_NOTES = "\n<!-- nexus-personal-notes -->\n";
+
+export function archiveFolder(base: string, item: PendingArchiveItem): string {
+  const month = /^(\d{4})-(0[1-9]|1[0-2])-/.exec(item.captured_at);
+  const platform = item.platform_folder || item.platform;
+  return [base, platform, ...(month ? [month[1], month[2]] : [])].join("/");
+}
+
+export function renderArchiveMarkdown(item: PendingArchiveItem, previous = ""): string {
   const p = item.payload;
   const tags = ["nexus/chat-archive", `source/${item.platform}`];
   const fmLines = [
@@ -61,6 +69,27 @@ export function renderArchiveMarkdown(item: PendingArchiveItem): string {
     bodyLines.push(`> Source: [${p.platform_display_name || item.platform}](${item.source_url})`, "");
   }
 
+  // Older servers may return only the transcript. Keep their recap local.
+  const summary = p.summary ?? p.messages.filter(m => m.role === "assistant")
+    .map(m => m.blocks.find(b => b.type === "text" && b.text.trim())?.text.trim() ?? "")
+    .filter(Boolean).slice(-3).map(text => text.split(/(?<=[.!?])\s+|\n/)[0].slice(0, 300));
+  if (summary.length) {
+    bodyLines.push("## Summary", "");
+    for (const line of summary) bodyLines.push("- " + line.replace(/\s+/g, " ").trim());
+    bodyLines.push("");
+  }
+
+  const questions = p.messages.filter(m => m.role === "user")
+    .map(m => m.blocks.filter(b => b.type === "text").map(b => b.text).join(" ").trim())
+    .filter(Boolean).slice(-3);
+  if (questions.length) {
+    bodyLines.push("## Recent questions", "");
+    for (const question of questions) {
+      bodyLines.push("- " + question.replace(/\s+/g, " ").slice(0, 200));
+    }
+    bodyLines.push("");
+  }
+  bodyLines.push("## Conversation", "");
   for (const msg of p.messages) {
     const heading = roleHeading(msg.role);
     bodyLines.push(heading);
@@ -101,7 +130,9 @@ export function renderArchiveMarkdown(item: PendingArchiveItem): string {
     bodyLines.push("");
   }
 
-  return fmLines.join("\n") + bodyLines.join("\n").trimEnd() + "\n";
+  const boundary = previous.lastIndexOf(PERSONAL_NOTES);
+  const personal = boundary >= 0 ? previous.slice(boundary + PERSONAL_NOTES.length) : "## My notes\n\n";
+  return fmLines.join("\n") + bodyLines.join("\n").trimEnd() + "\n" + PERSONAL_NOTES + personal;
 }
 
 export function extractArchiveIdFromFrontmatter(content: string): string | null {
@@ -147,7 +178,7 @@ export function resolveSafeArchivePath(
     }
     counter += 1;
   }
-  return `${cleanBase}/${cleanPlat}/${archiveId}.md`;
+  throw new Error("No available archive filename.");
 }
 
 export function buildArchiveIndexMarkdown(

@@ -25,6 +25,14 @@ const transport = {
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === "NEXUS_INSPECT_PAGE") {
     const inspected = engine.inspectPage(document, window.location.href);
+    if (typeof console !== "undefined" && typeof console.info === "function") {
+      console.info("[NEXUS Chat Archive][content] inspect", {
+        supported: Boolean(inspected),
+        platform: inspected?.adapter.id ?? null,
+        messageCount: inspected?.data.messages.length ?? 0,
+        captureStatus: inspected?.data.captureStatus ?? null,
+      });
+    }
     if (!inspected) {
       sendResponse({ supported: false });
     } else {
@@ -49,7 +57,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         explicitRecapture: Boolean(message.explicitRecapture),
       });
       sendResponse(result);
-    })();
+    })().catch(() => sendResponse({ ok: false, status: "error", message: "Capture interrupted. Reload the chat tab." }));
     return true;
   }
 
@@ -57,3 +65,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 });
 
 engine.startAutoWatch(document, () => window.location.href, loadSettings, transport);
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.nexus_archive_settings) {
+    engine.startAutoWatch(document, () => window.location.href, loadSettings, transport);
+  }
+});

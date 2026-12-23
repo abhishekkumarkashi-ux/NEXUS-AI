@@ -321,3 +321,178 @@ async def test_import_fallback_chatgpt_and_claude_exports(client: AsyncClient) -
         headers=headers,
     )
     assert bad.status_code == 400
+
+
+async def test_unified_history(client: AsyncClient, monkeypatch) -> None:
+    import httpx
+    from app.core.config import get_settings
+
+    headers, vid = await _register_vault(client, "hist@example.com", "history1", "Vault")
+    other, _ = await _register_vault(client, "other@example.com", "history2", "Private")
+    url = f"/api/v1/chat-archive/summary?vault_id={vid}"
+    assert (await client.get(url, headers=other)).status_code == 404
+    ids = []
+    for platform in ("chatgpt", "gemini", "copilot", "claude"):
+        payload = _sample_capture(vid, platform=platform, source_url=None)
+        payload["messages"][1]["blocks"][0]["text"] = f"Use pandas.concat for CSV on {platform}."
+        saved = await client.post("/api/v1/chat-archive/capture", json=payload, headers=headers)
+        ids.append(saved.json()["id"])
+        ack = {"id": ids[-1], "status": "written", "vault_relative_path": "test.md", "revision": 2}
+        assert (await client.post("/api/v1/chat-archive/ack", json=ack, headers=headers)).status_code == 400
+        ack["revision"] = 1
+        assert (await client.post("/api/v1/chat-archive/ack", json=ack, headers=headers)).status_code == 200
+    summary = (await client.get(url, headers=headers)).json()["summary"]
+    for name in ("ChatGPT", "Gemini", "Microsoft Copilot", "Claude"):
+        assert f"[{name}]" in summary
+    assert "pd.read_csv" not in summary
+    await client.delete(f"/api/v1/chat-archive/{ids[0]}", headers=headers)
+    assert "[ChatGPT]" not in (await client.get(url, headers=headers)).json()["summary"]
+    conv = await client.post("/api/v1/chat/conversations", json={"vault_id": vid}, headers=headers)
+    path = "/api/v1/chat/conversations/" + conv.json()["id"]
+    data = {"question": "How did I combine CSV files?", "use_history": True}
+    settings = get_settings()
+    monkeypatch.setattr(settings, "chat_ollama_model", "")
+    answer = (await client.post(path + "/ask", json=data, headers=headers)).json()
+    assert "pandas.concat" in answer["answer"] and not answer["citations"]
+    assert len((await client.get(path + "/messages", headers=headers)).json()) == 2
+    assert "[NEXUS]" in (await client.get(url, headers=headers)).json()["summary"]
+    data["use_history"] = False
+    assert not (await client.post(path + "/ask", json=data, headers=headers)).json()["history_summary"]
+
+    async def local_model(self, endpoint, **kwargs):
+        assert endpoint.startswith("http://127.0.0.1:")
+        assert "pandas.concat" in kwargs["json"]["messages"][1]["content"]
+        return httpx.Response(200, request=httpx.Request("POST", endpoint),
+                              json={"message": {"content": "Combine the frames."}})
+
+    monkeypatch.setattr(settings, "chat_ollama_model", "test")
+    monkeypatch.setattr(httpx.AsyncClient, "post", local_model)
+    data["use_history"] = True
+    response = await client.request("POST", path + "/ask", json=data, headers=headers)
+    assert response.json()["answer"] == "Combine the frames."
+    assert response.json()["generated"]
+
+    async def offline(*args, **kwargs):
+        raise httpx.ConnectError("offline")
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", offline)
+    response = await client.request("POST", path + "/ask", json=data, headers=headers)
+    assert "pandas.concat" in response.json()["answer"] and not response.json()["generated"]
+
+
+async def test_auto_reply_thread(client: AsyncClient) -> None:
+    headers, vid = await _register_vault(client, "auto@example.com", "auto_reply", "Vault")
+    capture = "/api/v1/chat-archive/capture"
+    original = _sample_capture(vid)
+    await client.post(capture, json=original, headers=headers)
+    data = _sample_capture(vid, platform="gemini", source_url=None, request_reply=True)
+    first = (await client.post(capture, json=data, headers=headers)).json()
+    assert first["conversation_id"]
+    path = "/api/v1/chat/conversations/" + first["conversation_id"] + "/messages"
+    turns = (await client.get(path, headers=headers)).json()
+    assert len(turns) == 2 and "[ChatGPT]" in turns[-1]["content"]
+    assert "[Gemini]" not in turns[-1]["content"]
+    data["messages"][1]["blocks"][0]["text"] = "Revised response"
+    await client.post(capture, json=data, headers=headers)
+    assert len((await client.get(path, headers=headers)).json()) == 2
+    data["messages"].append({"role": "user", "sequence": 2, "message_id": "m3",
+                             "blocks": [{"type": "text", "text": "Which CSV library?"}]})
+    second = (await client.post(capture, json=data, headers=headers)).json()
+    assert second["conversation_id"] == first["conversation_id"]
+    assert len((await client.get(path, headers=headers)).json()) == 4
+    await client.delete("/api/v1/chat-archive/" + first["id"], headers=headers)
+    assert (await client.post(capture, json=data, headers=headers)).status_code == 400
+
+
+async def test_new_chat_recalls_obsidian_and_all_provider_archives(client: AsyncClient) -> None:
+    headers, vault = await _register_vault(client, "cross@example.com", "cross123", "Cross")
+    sync = f"/api/v1/vaults/{vault}/sync/event"
+    path = "Projects/Orchid.md"
+    note = {"event_type": "create", "relative_path": path, "title": "Orchid deployment",
+            "content": "Orchid deployment uses the violet cluster with a nightly backup."}
+    assert (await client.post(sync, headers=headers, json=note)).json()["status"] == "created"
+    for platform in ("claude", "copilot", "gemini", "chatgpt"):
+        payload = _sample_capture(vault, platform=platform, source_url=None)
+        payload["messages"][0]["blocks"][0]["text"] = "Which cluster handles Orchid deployment?"
+        payload["messages"][1]["blocks"][0]["text"] = f"Orchid deployment decision on {platform}."
+        response = await client.post("/api/v1/chat-archive/capture", headers=headers, json=payload)
+        assert response.status_code == 200
+    conv = "/api/v1/chat/conversations"
+    thread = (await client.post(conv, headers=headers, json={"vault_id": vault})).json()
+    response = await client.post(f"{conv}/{thread['id']}/ask", headers=headers, json={
+        "question": "Which cluster handles Orchid deployment?", "use_history": True})
+    result = response.json()
+    assert "violet cluster" in result["answer"]
+    assert path in [c["relative_path"] for c in result["citations"]]
+    for provider in ("Claude", "Microsoft Copilot", "ChatGPT", "Gemini"):
+        assert f"[{provider}]" in result["history_summary"]
+    fresh = (await client.post(conv, headers=headers, json={"vault_id": vault})).json()
+    continued = (await client.post(f"{conv}/{fresh['id']}/ask", headers=headers, json={
+        "question": "Continue where we left off", "use_history": True})).json()
+    assert "Orchid" in continued["history_summary"]
+    assert "orchid" in continued["rewritten_query"].lower()
+
+
+async def test_obsidian_renderer_to_new_conversation(client: AsyncClient, tmp_path) -> None:
+    """Round trip the actual plugin renderer through a disposable vault and SQLite."""
+    import shutil
+    import subprocess
+    from pathlib import Path
+
+    node = shutil.which("node")
+    version = subprocess.check_output([node, "-p", "process.versions.node"], text=True) if node else "0.0"
+    if tuple(map(int, version.split(".")[:2])) < (22, 6):
+        pytest.skip("The Obsidian renderer integration needs Node 22.6+")
+    headers, vault = await _register_vault(client, "notes@example.com", "notes123", "Notes")
+    base = "/api/v1/chat-archive"
+    for provider in ["claude", "gemini", "copilot", "chatgpt"]:
+        capture = _sample_capture(vault, platform=provider, source_url=None)
+        saved = await client.post(base + "/capture", json=capture, headers=headers)
+        assert saved.status_code == 200
+    pending = (await client.get(f"{base}/pending?vault_id={vault}", headers=headers)).json()
+    assert len(pending) == 4
+    render = """
+        import { readFileSync } from "node:fs";
+        import { archiveFolder, renderArchiveMarkdown, sanitizeArchiveFilename }
+            from "./obsidian-plugin/src/chatArchive.ts";
+        const items = JSON.parse(readFileSync(0, "utf8"));
+        process.stdout.write(JSON.stringify(items.map(item => ({
+          path: archiveFolder("NEXUS AI/Chat Archive", item) + "/" + sanitizeArchiveFilename(item.title) + ".md",
+          content: renderArchiveMarkdown(item)
+        }))));
+    """
+    output = subprocess.run(
+        [node, "--experimental-strip-types", "--input-type=module", "-e", render],
+        input=json.dumps(pending).encode(), capture_output=True, timeout=30, check=True,
+        cwd=Path(__file__).resolve().parents[2],
+    )
+    paths = set()
+    for item, result in zip(pending, json.loads(output.stdout), strict=True):
+        summary = item["payload"]["summary"]
+        assert summary == ["Use pandas.concat to combine CSV dataframes into one output file."]
+        assert "## Summary\n\n- " + summary[0] in result["content"]
+        relative = result["path"]
+        assert relative.startswith("NEXUS AI/Chat Archive/" + item["platform_folder"] + "/")
+        file = tmp_path / relative
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(result["content"], encoding="utf-8")
+        paths.add(relative)
+        sync = await client.post(f"/api/v1/vaults/{vault}/sync/event", headers=headers, json={
+            "relative_path": relative, "event_type": "create", "title": item["title"],
+            "content": file.read_text(encoding="utf-8"),
+        })
+        assert sync.json()["status"] == "created"
+        ack = await client.post(base + "/ack", headers=headers, json={
+            "id": item["id"], "revision": item["revision"], "status": "written",
+            "vault_relative_path": relative,
+        })
+        assert ack.json()["delivery_status"] == "acknowledged"
+    assert len(paths) == 4
+    assert (await client.get(f"{base}/pending?vault_id={vault}", headers=headers)).json() == []
+    route = "/api/v1/chat/conversations"
+    thread = (await client.post(route, headers=headers, json={"vault_id": vault})).json()
+    answer = (await client.post(f"{route}/{thread['id']}/ask", headers=headers, json={
+        "question": "How do I merge multiple CSV files in Python?", "use_history": True,
+    })).json()
+    assert "pandas.concat" in answer["answer"]
+    assert answer["citations"][0]["relative_path"] in paths

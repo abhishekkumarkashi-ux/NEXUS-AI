@@ -28,8 +28,9 @@ _STOPWORDS = {
     "about",
 }
 _FOLLOWUP_CUES = {
+    "continue", "resume", "previous",
     "it", "its", "this", "that", "they", "them", "those", "these", "there",
-    "more", "else", "also", "above", "previous", "same", "example", "examples",
+    "more", "else", "also", "above", "same", "example", "examples",
     "detail", "details", "further", "elaborate", "expand", "summarize",
 }
 
@@ -73,7 +74,7 @@ def _is_followup_query(query: str, meaningful_tokens: list[str]) -> bool:
     if not meaningful_tokens or len(meaningful_tokens) > 4:
         return False
     raw_tokens = set(tokenize_for_search(query))
-    return bool(raw_tokens & _FOLLOWUP_CUES)
+    return bool(raw_tokens & _FOLLOWUP_CUES) or bool(re.search(r"\b(pick up|left off|last time)\b", query, re.I))
 
 
 def build_query_plan(query: str, conversation_context: list[str] | None = None) -> QueryPlan:
@@ -324,9 +325,6 @@ async def hybrid_retrieve(
             "extra_data": {
                 "vault_id": vault_id,
                 "mode": mode,
-                "query": query[:200],
-                "embedding_query": plan.embedding_query[:200],
-                "rewritten_query": plan.rewritten_query[:200],
                 "followup_context_used": plan.followup_context_used,
                 "embedding_provider": embedding_provider.model_name,
                 "embedding_dimension": getattr(embedding_provider, "dimension", None),

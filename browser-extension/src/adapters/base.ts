@@ -10,7 +10,7 @@ export interface PlatformAdapter {
   readonly displayName: string;
   readonly domains: readonly string[];
   matchesUrl(url: string): boolean;
-  extractConversation(doc: Document, url: string): RawExtractedConversation;
+  extractConversation(doc: Document, url: string, viewportOnly?: boolean): RawExtractedConversation;
 }
 
 export function hostnameMatches(url: string, allowedDomains: readonly string[]): boolean {
@@ -30,43 +30,171 @@ export function extractLanguageFromCodeEl(codeEl: Element): string {
   return match ? match[1].toLowerCase() : "";
 }
 
+export interface ExtractBlocksOptions {
+  richText?: boolean;
+  shouldSkipElement?: (el: Element) => boolean;
+}
+
+const SKIPPED_TAGS = new Set([
+  "script",
+  "style",
+  "button",
+  "svg",
+  "noscript",
+  "template",
+  "textarea",
+  "input",
+  "select",
+  "form",
+  "nav",
+]);
+
+const BLOCK_TAGS = new Set([
+  "p",
+  "li",
+  "div",
+  "section",
+  "article",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "blockquote",
+  "tr",
+  "ul",
+  "ol",
+  "table",
+]);
+
+function extractCodeBlockLanguage(preEl: Element, codeEl: Element): string {
+  const direct = extractLanguageFromCodeEl(codeEl) || extractLanguageFromCodeEl(preEl);
+  if (direct) return direct;
+
+  const firstEl = Array.from(preEl.childNodes).find((n) => n.nodeType === 1) as Element | undefined;
+  if (firstEl && firstEl !== codeEl && !firstEl.contains(codeEl)) {
+    const label = (firstEl.textContent ?? "")
+      .replace(/(?:\s*(?:copy\s*code|copy|edit|run|wrap))+\s*$/i, "")
+      .trim()
+      .toLowerCase();
+    if (/^[a-z][a-z0-9_+#-]{0,19}$/.test(label)) {
+      return label;
+    }
+  }
+  return "";
+}
+
 export function extractBlocksFromElement(
   root: Element,
   attachmentsOut: ArchiveAttachmentRef[],
-  msgPrefix: string
+  msgPrefix: string,
+  options?: ExtractBlocksOptions
 ): ContentBlock[] {
   const blocks: ContentBlock[] = [];
-  const textBuffer: string[] = [];
+  let textBuffer = "";
+  const shouldSkipElement = options?.shouldSkipElement;
+
+  const pushNewline = () => {
+    if (textBuffer.length > 0 && !textBuffer.endsWith("\n")) {
+      textBuffer += "\n";
+    }
+  };
 
   const flushText = () => {
-    const joined = textBuffer.join("\n").replace(/\n{3,}/g, "\n\n").trim();
-    if (joined) {
-      blocks.push({ type: "text", text: joined, language: "" });
+    const cleaned = textBuffer
+      .replace(/[ \t]+\n/g, "\n")
+      .replace(/\n[ \t]+/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    if (cleaned) {
+      blocks.push({ type: "text", text: cleaned, language: "" });
     }
-    textBuffer.length = 0;
+    textBuffer = "";
+  };
+
+  const appendText = (raw: string) => {
+    const collapsed = raw.replace(/\s+/g, " ");
+    if (!collapsed) return;
+    if (collapsed === " ") {
+      if (textBuffer.length > 0 && !/[\s\n]$/.test(textBuffer)) {
+        textBuffer += " ";
+      }
+      return;
+    }
+    if (textBuffer.length === 0 || textBuffer.endsWith("\n")) {
+      textBuffer += collapsed.trimStart();
+    } else if (textBuffer.endsWith(" ") && collapsed.startsWith(" ")) {
+      textBuffer += collapsed.slice(1);
+    } else {
+      textBuffer += collapsed;
+    }
   };
 
   const walk = (node: Node) => {
     if (node.nodeType === 3) {
-      const txt = node.textContent ?? "";
-      if (txt.trim()) textBuffer.push(txt.trimEnd());
+      appendText(node.textContent ?? "");
       return;
     }
     if (node.nodeType !== 1) return;
     const el = node as Element;
     const tag = el.tagName.toLowerCase();
 
-    if (tag === "script" || tag === "style" || tag === "button" || tag === "svg") return;
+    if (SKIPPED_TAGS.has(tag)) return;
+    if (shouldSkipElement?.(el)) return;
 
-    if (tag === "pre") {
+    if (tag === "br") {
+      textBuffer += "\n";
+      return;
+    }
+
+    if (options?.richText) {
+      if (el.hasAttribute("data-oai-writing-block-surface")) {
+        const writing = el.querySelector("[data-markdown-copy-content]");
+        if (writing) walk(writing);
+        return;
+      }
+      if (/^h[1-6]$/.test(tag) && el.hasAttribute("data-d-text-flow")) {
+        pushNewline();
+        textBuffer += "#".repeat(Number(tag[1])) + " ";
+      }
+      if (tag === "strong" && el.closest?.("[data-dil-response]")) {
+        textBuffer += "**";
+        Array.from(el.childNodes).forEach(walk);
+        textBuffer += "**";
+        return;
+      }
+      if (tag === "math" || el.classList?.contains("katex") || el.hasAttribute("data-math")) {
+        const tex = el.querySelector("annotation[encoding='application/x-tex']")?.textContent ||
+          el.getAttribute("data-math") || el.getAttribute("alttext") || el.textContent;
+        if (tex) appendText("$" + tex.trim() + "$");
+        return;
+      }
+      if (tag === "table") {
+        const rows = Array.from(el.querySelectorAll("tr")).map(row =>
+          Array.from(row.querySelectorAll("th, td")).map(cell =>
+            extractBlocksFromElement(cell, attachmentsOut, msgPrefix, options)
+              .map(block => block.text.replace(/\|/g, "\\|").replace(/\n/g, "<br>")).join(" ")
+          )
+        ).filter(row => row.length);
+        if (rows.length) {
+          pushNewline();
+          rows.splice(1, 0, rows[0].map(() => "---"));
+          textBuffer += rows.map(row => "| " + row.join(" | ") + " |").join("\n") + "\n";
+        }
+        return;
+      }
+    }
+
+    if (tag === "pre" || (options?.richText && el.hasAttribute("data-code-block"))) {
       flushText();
-      const codeEl = el.querySelector("code") || el;
+      const codeEl = el.querySelector("code") || el.querySelector("pre, [contenteditable='false']") || el;
       const codeText = (codeEl.textContent ?? "").replace(/\r\n/g, "\n").trimEnd();
       if (codeText.trim()) {
         blocks.push({
           type: "code",
           text: codeText,
-          language: extractLanguageFromCodeEl(codeEl),
+          language: extractCodeBlockLanguage(el, codeEl),
         });
       }
       return;
@@ -76,7 +204,7 @@ export function extractBlocksFromElement(
       flushText();
       const src = el.getAttribute("src") || "";
       const alt = el.getAttribute("alt") || "Image attachment";
-      const safeRef = src.startsWith("http://") || src.startsWith("https://") ? src : null;
+      const safeRef = options?.richText ? null : src.startsWith("http://") || src.startsWith("https://") ? src : null;
       blocks.push({
         type: "image_ref",
         text: `[Image: ${alt}]`,
@@ -114,10 +242,23 @@ export function extractBlocksFromElement(
       return;
     }
 
-    if (tag === "p" || tag === "li" || tag === "div" || tag === "h1" || tag === "h2" || tag === "h3" || tag === "h4" || tag === "blockquote") {
-      if (tag === "li") textBuffer.push("- ");
+    if (BLOCK_TAGS.has(tag)) {
+      if (tag === "li") {
+        pushNewline();
+        textBuffer += "- ";
+      } else if (tag === "p" || tag === "blockquote" || /^h[1-6]$/.test(tag)) {
+        pushNewline();
+      }
       Array.from(el.childNodes).forEach(walk);
-      textBuffer.push("\n");
+      pushNewline();
+      return;
+    }
+
+    if (tag === "td" || tag === "th") {
+      Array.from(el.childNodes).forEach(walk);
+      if (textBuffer.length > 0 && !/[\s\n]$/.test(textBuffer)) {
+        textBuffer += " ";
+      }
       return;
     }
 
@@ -127,7 +268,7 @@ export function extractBlocksFromElement(
   walk(root);
   flushText();
 
-  if (blocks.length === 0) {
+  if (blocks.length === 0 && !shouldSkipElement) {
     const fallback = (root.textContent ?? "").trim();
     if (fallback) {
       blocks.push({ type: "text", text: fallback, language: "" });

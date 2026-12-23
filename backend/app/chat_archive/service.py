@@ -1,7 +1,9 @@
 import json
 import logging
 from datetime import UTC, datetime
+from uuid import NAMESPACE_URL, uuid5
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.chat_archive import repository
@@ -9,6 +11,7 @@ from app.chat_archive.deduplication import (
     compute_content_fingerprint,
     derive_stable_archive_id,
 )
+from app.chat_archive.history import archive_summary
 from app.chat_archive.models import ChatArchiveItem
 from app.chat_archive.parser import parse_export_bytes
 from app.chat_archive.queue import compute_next_retry
@@ -36,6 +39,8 @@ from app.chat_archive.security import (
 )
 from app.core.exceptions import BadRequestError, NotFoundError
 from app.models.core import User
+from app.models.workspace import Conversation, Message
+from app.services import rag_service
 from app.services.auth_service import record_audit
 from app.services.workspace_service import get_user_vault_or_404
 
@@ -142,6 +147,7 @@ async def capture_conversation(
             attempts=0,
             pending_payload_json=_serialize_payload(payload, archive_id, 1, fingerprint),
         )
+        item.history_json = item.pending_payload_json["messages"]
         db.add(item)
         await db.flush()
         await record_audit(
@@ -177,6 +183,18 @@ async def capture_conversation(
             message="Queued for delivery to Obsidian vault (not yet archived until plugin acknowledges write).",
         )
 
+    if existing.platform != payload.platform:
+        raise BadRequestError("Archive ID belongs to another platform")
+    if existing.delivery_status == "deleted" and not payload.explicit_recapture:
+        raise BadRequestError("Deleted chat. Use Re-capture to restore it.")
+    if not payload.explicit_recapture:
+        previous = existing.source_updated_at
+        incoming = payload.updated_at
+        if (incoming if incoming.tzinfo else incoming.replace(tzinfo=UTC)) < (
+            previous if previous.tzinfo else previous.replace(tzinfo=UTC)
+        ):
+            raise BadRequestError("Stale capture. Re-capture explicitly to replace newer history.")
+
     # Deduplication: identical fingerprint skips re-upload unless explicit_recapture requested
     if (
         existing.content_fingerprint == fingerprint
@@ -184,6 +202,7 @@ async def capture_conversation(
         and not payload.explicit_recapture
         and existing.capture_status == payload.capture_status
     ):
+        existing.history_json = _serialize_payload(payload, archive_id, existing.revision, fingerprint)["messages"]
         return ChatCaptureResponse(
             id=existing.id,
             archive_id=existing.archive_id,
@@ -196,6 +215,8 @@ async def capture_conversation(
             message="Conversation content unchanged; skipped duplicate archive delivery.",
         )
 
+    existing.attempts = 0
+    existing.acknowledged_at = None
     existing.title = sanitize_text(payload.title)[:500]
     existing.source_url = safe_url or existing.source_url
     existing.source_conversation_id = payload.source_conversation_id or existing.source_conversation_id
@@ -211,6 +232,7 @@ async def capture_conversation(
     existing.pending_payload_json = _serialize_payload(
         payload, existing.archive_id, existing.revision, fingerprint
     )
+    existing.history_json = existing.pending_payload_json["messages"]
     await db.flush()
     await record_audit(
         db,
@@ -232,6 +254,49 @@ async def capture_conversation(
         message_count=existing.message_count,
         message="Updated conversation queued for Obsidian vault delivery.",
     )
+
+
+async def reply_to_capture(
+    db: AsyncSession, user: User, payload: ChatCaptureRequest, result: ChatCaptureResponse
+) -> str | None:
+    """One NEXUS thread per source, with a separate answer for each new prompt."""
+    turns = sorted(payload.messages, key=lambda m: (m.sequence, m.message_id))
+    questions = [m for m in turns if m.role == "user"]
+    if not questions:
+        return None
+    question = "\n".join(b.text for b in questions[-1].blocks if b.type in ("text", "code")).strip()
+    if not question or len(question) > 4000:
+        result.message += " Automatic reply requires a text prompt of 1 to 4000 characters."
+        return None
+    thread = str(uuid5(NAMESPACE_URL, f"nexus:{user.id}:{payload.vault_id}:{result.id}"))
+    try:
+        async with db.begin_nested():
+            conv = await db.get(Conversation, thread)
+            if conv is None:
+                conv = Conversation(
+                    id=thread, vault_id=payload.vault_id, user_id=user.id,
+                    title=f"{PLATFORM_DISPLAY_NAMES[payload.platform]} | {payload.title}"[:300],
+                )
+                db.add(conv)
+                await db.flush()
+            elif conv.user_id != user.id or conv.vault_id != payload.vault_id:
+                raise BadRequestError("Invalid chat thread")
+            previous = await db.scalar(
+                select(Message).where(Message.conversation_id == thread, Message.role == "user")
+                .order_by(Message.created_at.desc()).limit(1)
+            )
+            if previous and previous.content == question and previous.metadata_json.get("turn") == len(questions):
+                return thread
+            await rag_service.ask_question(
+                db, user, thread, question, use_history=True, source_turn=len(questions),
+                source_archive=result.id,
+            )
+            return thread
+    except Exception:
+        # A provider failure must not discard the original captured messages.
+        logger.warning("Automatic chat reply failed", extra={"archive_id": result.id})
+        result.message += " Automatic reply failed. Ask again in NEXUS."
+        return None
 
 
 async def get_pending_items(
@@ -262,7 +327,10 @@ async def get_pending_items(
                 attempts=item.attempts,
                 captured_at=item.captured_at,
                 updated_at=item.source_updated_at,
-                payload=item.pending_payload_json,
+                payload={
+                    **item.pending_payload_json,
+                    "summary": archive_summary(item.pending_payload_json["messages"]),
+                },
             )
         )
     await db.flush()
@@ -277,6 +345,8 @@ async def acknowledge_delivery(
         raise NotFoundError("ChatArchiveItem", payload.id)
     now = datetime.now(UTC)
 
+    if item.delivery_status == "deleted" or (payload.revision is not None and item.revision != payload.revision):
+        raise BadRequestError("Archive was deleted or has a newer revision")
     if payload.status == "written":
         if not payload.vault_relative_path:
             raise BadRequestError("vault_relative_path is required when status='written'")
@@ -411,6 +481,7 @@ async def delete_item(db: AsyncSession, user: User, item_id: str) -> dict[str, s
     if item is None:
         raise NotFoundError("ChatArchiveItem", item_id)
     item.delivery_status = "deleted"
+    item.history_json = None
     item.pending_payload_json = None
     await db.flush()
     await record_audit(

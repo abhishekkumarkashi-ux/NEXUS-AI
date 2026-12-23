@@ -38,7 +38,8 @@ export async function saveOfflineQueue(entries: PendingQueueEntry[]): Promise<vo
 export async function enqueueOffline(entry: PendingQueueEntry): Promise<void> {
   const queue = await loadOfflineQueue();
   const idx = queue.findIndex(
-    (item) => item.conversation.archive_id === entry.conversation.archive_id
+    (item) => item.conversation.vault_id === entry.conversation.vault_id &&
+      item.conversation.archive_id === entry.conversation.archive_id
   );
   if (idx >= 0) queue[idx] = entry;
   else queue.push(entry);

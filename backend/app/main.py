@@ -59,6 +59,7 @@ def create_app() -> FastAPI:
         try:
             await db.execute(text("SELECT 1"))
             await db.execute(text("SELECT 1 FROM users LIMIT 1"))
+            await db.execute(text("SELECT history_json FROM chat_archive_items LIMIT 1"))
             return JSONResponse(
                 status_code=status.HTTP_200_OK,
                 content={

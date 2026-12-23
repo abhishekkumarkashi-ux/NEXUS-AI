@@ -85,7 +85,9 @@ export interface AskResponse {
   conversation_id: string;
   message_id: string;
   answer: string;
-  answer_mode: "extractive";
+  answer_mode: "extractive" | "local_ai";
+  generated: boolean;
+  history_summary: string;
   answer_engine: string;
   sufficient_evidence: boolean;
   citations: CitationItem[];

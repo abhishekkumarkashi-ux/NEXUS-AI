@@ -61,7 +61,9 @@ export class NexusApiClient {
 
     if (response.status < 200 || response.status >= 300) {
       throw new NexusApiError(
-        `NEXUS backend error (${response.status}): ${response.text || "Request failed"}`,
+        response.status === 401 ? "Sign in again. Update the NEXUS token in Obsidian settings." :
+        response.status === 404 ? "NEXUS resource unavailable. Verify the server and vault ID." :
+        `NEXUS backend error (${response.status})`,
         response.status
       );
     }
@@ -136,6 +138,10 @@ export class NexusApiClient {
     });
   }
 
+  startNewChat(): void {
+    this.activeConvByVault.clear();
+  }
+
   async askVault(question: string): Promise<{
     answer: string;
     answer_mode?: string;
@@ -157,6 +163,7 @@ export class NexusApiClient {
     }
     return this.requestJson("POST", `/api/v1/chat/conversations/${convId}/ask`, {
       question,
+      use_history: true,
       mode: "hybrid",
       top_k: 5,
     });
@@ -198,6 +205,7 @@ export class NexusApiClient {
   }
 
   async ackArchiveDelivery(payload: {
+    revision: number;
     id: string;
     status: "written" | "failed";
     vault_relative_path?: string;

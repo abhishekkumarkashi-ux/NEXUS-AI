@@ -56,6 +56,8 @@ class Settings(BaseSettings):
     # Vault
     default_vault_path: str = ""
 
+    chat_ollama_model: str = ""
+
     # Embedding Provider (independent of answer generation — NEXUS AI uses extractive answering)
     embedding_provider: Literal[
         "sentence_transformers", "ollama", "openai_compatible", "local_hash"

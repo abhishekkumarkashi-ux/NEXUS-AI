@@ -48,12 +48,12 @@ export async function deriveStableArchiveId(
     return `${platform}-${h.slice(0, 24)}`;
   }
   const canonUrl = canonicalizeUrl(sourceUrl);
-  if (canonUrl) {
+  if (canonUrl && !/^\/(?:u\/\d+\/)?(?:app|new|chat|chats|conversations)?$/.test(new URL(canonUrl).pathname)) {
     const h = await sha256Hex(`${platform}:url:${canonUrl}`);
     return `${platform}-${h.slice(0, 24)}`;
   }
   const seed = messages
-    .slice(0, 2)
+    .slice(0, 1)
     .map((m) => `${m.role}:${m.blocks.map((b) => b.text.slice(0, 240)).join(" ")}`)
     .join("|");
   const h = await sha256Hex(`${platform}:fp:${seed}`);
@@ -104,7 +104,7 @@ export async function normalizeConversation(
     archive_id: archiveId,
     platform: raw.platform,
     title: (raw.title || `Untitled ${raw.platform} Conversation`).trim().slice(0, 500),
-    source_url: raw.sourceUrl || null,
+    source_url: canonicalizeUrl(raw.sourceUrl),
     source_conversation_id: raw.sourceConversationId,
     captured_at: nowIso,
     updated_at: nowIso,

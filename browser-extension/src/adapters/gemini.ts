@@ -1,10 +1,11 @@
+import { providerMessages } from "./providerMessages";
+import { sanitizeRole } from "../normalizer";
 import {
   cleanTitle,
-  extractBlocksFromElement,
   hostnameMatches,
   type PlatformAdapter,
 } from "./base";
-import type { ArchiveAttachmentRef, RawExtractedConversation, RawExtractedMessage } from "../types";
+import type { ArchiveAttachmentRef, RawExtractedConversation } from "../types";
 
 export class GeminiAdapter implements PlatformAdapter {
   readonly id = "gemini" as const;
@@ -16,46 +17,26 @@ export class GeminiAdapter implements PlatformAdapter {
   }
 
   private extractConversationId(url: string): string | null {
-    const m = url.match(/\/app\/([a-zA-Z0-9_-]{6,})/);
+    const m = url.match(/\/(?:app|share)\/([a-zA-Z0-9_-]{6,})/);
     return m ? m[1] : null;
   }
 
   extractConversation(doc: Document, url: string): RawExtractedConversation {
     const warnings: string[] = [];
     const attachments: ArchiveAttachmentRef[] = [];
-    const messages: RawExtractedMessage[] = [];
-
-    // Semantic custom elements & data attributes used across Gemini UI versions
-    const nodes = Array.from(
-      doc.querySelectorAll("user-query, model-response, [data-gemini-role], [data-message-role]")
+    const messages = providerMessages(doc,
+      "user-query, model-response, [data-gemini-role], [data-message-role], [data-test-id='user-query'], [data-test-id='model-response']",
+      (node) => {
+        const name = node.tagName.toLowerCase();
+        const marker = node.getAttribute("data-test-id") || name;
+        if (marker === "user-query") return "user";
+        if (marker === "model-response") return "assistant";
+        return sanitizeRole(node.getAttribute("data-gemini-role") || node.getAttribute("data-message-role"));
+      }, this.id, attachments
     );
-
-    nodes.forEach((node, idx) => {
-      const tag = node.tagName.toLowerCase();
-      const attrRole = (
-        node.getAttribute("data-gemini-role") ||
-        node.getAttribute("data-message-role") ||
-        ""
-      ).toLowerCase();
-      const role =
-        tag === "user-query" || attrRole === "user"
-          ? "user"
-          : tag === "model-response" || attrRole === "model" || attrRole === "assistant"
-            ? "assistant"
-            : "unknown";
-
-      const contentRoot =
-        node.querySelector(".query-text, .model-response-text, message-content, .markdown") || node;
-      const msgId = node.getAttribute("data-message-id") || `gemini-${idx}`;
-      const blocks = extractBlocksFromElement(contentRoot, attachments, msgId);
-      if (blocks.length > 0) {
-        messages.push({ messageId: msgId, role, blocks });
-      }
-    });
-
-    const isStreaming = Boolean(
-      doc.querySelector("[data-is-streaming='true'], button[aria-label*='Stop response'], button[aria-label*='Stop']")
-    );
+    const isStreaming = Boolean(doc.querySelector(
+      "[data-streaming='true'], [data-is-streaming='true'], button[aria-label*='Stop'], button[data-testid='stop-button']"
+    ));
     if (messages.length === 0) {
       warnings.push("No Gemini conversation turns detected on the active page.");
     }
